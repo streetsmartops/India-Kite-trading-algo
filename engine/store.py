@@ -1,0 +1,107 @@
+"""SQLite state: positions, orders, signals, equity snapshots, heartbeat.
+The Node dashboard reads the same file (read-only)."""
+import json
+import sqlite3
+from contextlib import contextmanager
+
+from .config import DB_PATH
+from .market_hours import now_ist
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS positions (
+  symbol TEXT PRIMARY KEY, exchange TEXT, qty INTEGER, avg_price REAL,
+  entry_date TEXT, high_52w_at_entry REAL, last_price REAL, high_52w REAL, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, mode TEXT, symbol TEXT, exchange TEXT,
+  side TEXT, qty INTEGER, price REAL, fill_price REAL, charges REAL, status TEXT,
+  broker_order_id TEXT, reason TEXT, pnl REAL);
+CREATE TABLE IF NOT EXISTS signals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, symbol TEXT, signal_date TEXT,
+  close REAL, sma_fast REAL, sma_slow REAL, high_52w REAL, verified INTEGER,
+  checks TEXT, action TEXT);
+CREATE TABLE IF NOT EXISTS equity (
+  ts TEXT PRIMARY KEY, cash REAL, invested REAL, market_value REAL, equity REAL);
+CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, level TEXT, msg TEXT);
+"""
+
+
+@contextmanager
+def conn():
+    c = sqlite3.connect(DB_PATH, timeout=30)
+    c.row_factory = sqlite3.Row
+    try:
+        yield c
+        c.commit()
+    finally:
+        c.close()
+
+
+def init(starting_capital):
+    with conn() as c:
+        c.executescript(SCHEMA)
+        c.execute("PRAGMA journal_mode=WAL")
+        if not c.execute("SELECT 1 FROM meta WHERE key='cash'").fetchone():
+            c.execute("INSERT INTO meta VALUES ('cash', ?)", (str(starting_capital),))
+            c.execute("INSERT INTO meta VALUES ('starting_capital', ?)", (str(starting_capital),))
+            c.execute("INSERT INTO meta VALUES ('inception', ?)", (now_ist().isoformat(),))
+
+
+def get_meta(key, default=None):
+    with conn() as c:
+        r = c.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+        return r["value"] if r else default
+
+
+def set_meta(key, value):
+    with conn() as c:
+        c.execute("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                  (key, str(value)))
+
+
+def cash():
+    return float(get_meta("cash", 0))
+
+
+def positions():
+    with conn() as c:
+        return [dict(r) for r in c.execute("SELECT * FROM positions ORDER BY entry_date")]
+
+
+def log(msg, level="INFO"):
+    ts = now_ist().isoformat(timespec="seconds")
+    print(f"[{ts}] {level} {msg}", flush=True)
+    with conn() as c:
+        c.execute("INSERT INTO events(ts,level,msg) VALUES(?,?,?)", (ts, level, msg))
+
+
+def record_signal(sym, sig):
+    with conn() as c:
+        c.execute("""INSERT INTO signals(ts,symbol,signal_date,close,sma_fast,sma_slow,high_52w,verified,checks,action)
+                     VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                  (now_ist().isoformat(timespec="seconds"), sym, sig["date"], sig["close"], sig["sma_fast"],
+                   sig["sma_slow"], sig["high_52w"], int(sig["verified"]), json.dumps(sig["checks"]),
+                   sig.get("action", "")))
+
+
+def signal_seen(sym, signal_date):
+    with conn() as c:
+        return c.execute("SELECT 1 FROM signals WHERE symbol=? AND signal_date=? AND action IN ('BUY','BUY_FAILED')",
+                         (sym, signal_date)).fetchone() is not None
+
+
+def orders_today():
+    d = now_ist().date().isoformat()
+    with conn() as c:
+        return c.execute("SELECT COUNT(*) n FROM orders WHERE ts LIKE ? AND status!='REJECTED'", (d + "%",)).fetchone()["n"]
+
+
+def snapshot_equity():
+    pos = positions()
+    invested = sum(p["qty"] * p["avg_price"] for p in pos)
+    mv = sum(p["qty"] * (p["last_price"] or p["avg_price"]) for p in pos)
+    c_ = cash()
+    with conn() as c:
+        c.execute("INSERT OR REPLACE INTO equity VALUES(?,?,?,?,?)",
+                  (now_ist().isoformat(timespec="minutes"), c_, invested, mv, c_ + mv))
+    return c_ + mv

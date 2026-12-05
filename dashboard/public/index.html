@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kite SMA Algo · India</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">◢</span><div><h1>Kite SMA Algo · India</h1><div class="sub">SMA 6/30 crossover → buy · 52-week high → sell · NSE</div></div></div>
+  <div class="badges" id="badges"></div>
+  <div class="actions">
+    <button id="btnScan" class="primary">Run scan now</button>
+    <button id="btnPause">Pause</button>
+    <a id="btnLogin" class="btn" href="/api/kite/login">Log in to Kite</a>
+  </div>
+</header>
+<nav class="tabs" id="tabs">
+  <button data-tab="overview" class="on">Overview</button>
+  <button data-tab="positions">Positions</button>
+  <button data-tab="signals">Signals</button>
+  <button data-tab="orders">Orders</button>
+  <button data-tab="reports">Weekly reports</button>
+  <button data-tab="backtest">Test run</button>
+  <button data-tab="setup">Setup &amp; help</button>
+</nav>
+<main>
+  <section id="overview" class="tab on">
+    <div class="tiles" id="tiles"></div>
+    <div class="card"><div class="card-h"><h2>Equity</h2><span class="muted" id="eqNote"></span></div><div id="eqChart" class="chart"></div></div>
+    <div class="grid2">
+      <div class="card"><div class="card-h"><h2>Open positions</h2></div><div id="posMini"></div></div>
+      <div class="card"><div class="card-h"><h2>Engine log</h2></div><div id="events" class="log"></div></div>
+    </div>
+  </section>
+  <section id="positions" class="tab"><div class="card"><div class="card-h"><h2>Open positions</h2><span class="muted">Each exits automatically when price reaches its 52-week high</span></div><div id="posFull"></div></div></section>
+  <section id="signals" class="tab"><div class="card"><div class="card-h"><h2>Crossover signals &amp; verification</h2><span class="muted">Click a row to see every check</span></div><div id="sigTable"></div></div></section>
+  <section id="orders" class="tab"><div class="card"><div class="card-h"><h2>Orders</h2></div><div id="ordTable"></div></div></section>
+  <section id="reports" class="tab">
+    <div class="card"><div class="card-h"><h2>Weekly reports</h2><button id="btnReport">Generate this week's report</button></div><div id="repList"></div></div>
+    <iframe id="repFrame" class="repframe" title="Weekly report"></iframe>
+  </section>
+  <section id="backtest" class="tab">
+    <div class="tiles" id="btTiles"></div>
+    <div class="card"><div class="card-h"><h2>Test run equity (historical replay of the same rules)</h2><span class="muted" id="btNote"></span></div><div id="btChart" class="chart"></div></div>
+    <div class="grid2">
+      <div class="card"><div class="card-h"><h2>Closed trades</h2></div><div id="btTrades" class="scroll"></div></div>
+      <div class="card"><div class="card-h"><h2>Still open at end of test</h2></div><div id="btOpen" class="scroll"></div></div>
+    </div>
+  </section>
+  <section id="setup" class="tab"><div class="card prose" id="setupBody"></div></section>
+</main>
+<div id="toast" class="toast"></div>
+<div id="tip" class="tip"></div>
+<script src="app.js"></script>
+</body>
+</html>

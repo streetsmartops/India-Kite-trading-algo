@@ -1,0 +1,130 @@
+// Local dashboard server for the Kite SMA algo (India). Zero npm dependencies (uses node:sqlite).
+// Binds to 127.0.0.1 only.  Start:  node dashboard/server.js   ->  http://localhost:5006
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { DatabaseSync } = require('node:sqlite');
+
+const ROOT = path.resolve(__dirname, '..');
+const DATA = path.join(ROOT, 'data');
+const DB = path.join(DATA, 'algo.db');
+const PY = path.join(ROOT, '.venv', 'bin', 'python');
+const PORT = Number(process.env.PORT || 5006);
+const PUB = path.join(__dirname, 'public');
+
+const cfg = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
+function q(sql, ...args) {
+  if (!fs.existsSync(DB)) return [];
+  const db = new DatabaseSync(DB);
+  try { return db.prepare(sql).all(...args); } finally { db.close(); }
+}
+const meta = () => Object.fromEntries(q('SELECT key, value FROM meta').map(r => [r.key, r.value]));
+
+function istNow() { return new Date(Date.now() + (330 + new Date().getTimezoneOffset()) * 60000); }
+function marketStatus() {
+  const n = istNow(), d = n.getDay(), m = n.getHours() * 60 + n.getMinutes();
+  let hol = [];
+  try { hol = JSON.parse(fs.readFileSync(path.join(DATA, 'holidays.json'), 'utf8')); } catch {}
+  const iso = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+  const tradingDay = d >= 1 && d <= 5 && !hol.includes(iso);
+  return { tradingDay, open: tradingDay && m >= 555 && m <= 930, ist: `${iso} ${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}` };
+}
+function tokenStatus() {
+  try {
+    const t = JSON.parse(fs.readFileSync(path.join(DATA, 'kite_token.json'), 'utf8'));
+    const n = istNow();
+    const today = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+    return { loggedIn: t.date === today || n.getHours() < 6, user: t.user_id, date: t.date };
+  } catch { return { loggedIn: false }; }
+}
+function envHasKey() {
+  try { return /KITE_API_KEY=\S+/.test(fs.readFileSync(path.join(ROOT, '.env'), 'utf8')); } catch { return false; }
+}
+
+let running = null;
+function runPy(args) {
+  return new Promise((resolve) => {
+    if (running) return resolve({ ok: false, out: 'Another engine command is running: ' + running });
+    running = args.join(' ');
+    const p = spawn(PY, ['-W', 'ignore', '-m', 'engine.cli', ...args], { cwd: ROOT });
+    let out = '';
+    p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d);
+    p.on('close', code => { running = null; resolve({ ok: code === 0, out: out.slice(-4000) }); });
+  });
+}
+
+function state() {
+  const m = meta(), c = cfg();
+  const pos = q('SELECT * FROM positions ORDER BY entry_date');
+  const cash = Number(m.cash || c.starting_capital);
+  const mv = pos.reduce((s, p) => s + p.qty * (p.last_price || p.avg_price), 0);
+  const invested = pos.reduce((s, p) => s + p.qty * p.avg_price, 0);
+  const realized = q("SELECT COALESCE(SUM(pnl),0) v FROM orders WHERE side='SELL' AND status='COMPLETE'")[0]?.v || 0;
+  const sells = q("SELECT pnl FROM orders WHERE side='SELL' AND status='COMPLETE'");
+  const start = Number(m.starting_capital || c.starting_capital);
+  return {
+    config: c, meta: m, market: marketStatus(), kite: { ...tokenStatus(), apiKeyConfigured: envHasKey() },
+    paused: fs.existsSync(path.join(DATA, 'PAUSED')), busy: running,
+    kpi: { start, cash, invested, marketValue: mv, equity: cash + mv, unrealized: mv - invested, realized,
+           returnPct: ((cash + mv) / start - 1) * 100, openPositions: pos.length,
+           closedTrades: sells.length, winRate: sells.length ? sells.filter(s => s.pnl > 0).length / sells.length * 100 : null },
+    positions: pos,
+  };
+}
+
+function send(res, code, body, type = 'application/json') {
+  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+  res.end(type === 'application/json' ? JSON.stringify(body) : body);
+}
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
+
+http.createServer(async (req, res) => {
+  const u = new URL(req.url, `http://${req.headers.host}`);
+  const p = u.pathname;
+  try {
+    if (req.method === 'POST' && req.headers.origin && !/^http:\/\/(localhost|127\.0\.0\.1):/.test(req.headers.origin))
+      return send(res, 403, { error: 'forbidden' });
+    if (p === '/api/state') return send(res, 200, state());
+    if (p === '/api/equity') return send(res, 200, q('SELECT * FROM equity ORDER BY ts'));
+    if (p === '/api/orders') return send(res, 200, q('SELECT * FROM orders ORDER BY id DESC LIMIT 300'));
+    if (p === '/api/signals') return send(res, 200, q('SELECT * FROM signals ORDER BY id DESC LIMIT 300'));
+    if (p === '/api/events') return send(res, 200, q('SELECT * FROM events ORDER BY id DESC LIMIT 200'));
+    if (p === '/api/backtest') {
+      const f = path.join(DATA, 'backtest.json');
+      return send(res, 200, fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null);
+    }
+    if (p === '/api/reports') {
+      const files = fs.readdirSync(path.join(DATA, 'reports')).filter(f => f.endsWith('.json')).sort().reverse();
+      return send(res, 200, files.map(f => {
+        const d = JSON.parse(fs.readFileSync(path.join(DATA, 'reports', f), 'utf8'));
+        return { file: f.replace('.json', '.html'), week: d.week, from: d.from, to: d.to, equity: d.equity_end, ret: d.week_return_pct, mode: d.mode };
+      }));
+    }
+    if (p.startsWith('/reports/')) {
+      const f = path.join(DATA, 'reports', path.basename(p));
+      return fs.existsSync(f) ? send(res, 200, fs.readFileSync(f), 'text/html; charset=utf-8') : send(res, 404, 'not found', 'text/plain');
+    }
+    if (req.method === 'POST' && p === '/api/scan') {
+      // In live mode a manual scan still respects the entry time window (no --force).
+      return send(res, 200, await runPy(cfg().mode === 'live' ? ['scan'] : ['scan', '--force']));
+    }
+    if (req.method === 'POST' && p === '/api/report') return send(res, 200, await runPy(['report']));
+    if (req.method === 'POST' && p === '/api/pause') return send(res, 200, await runPy(['pause']));
+    if (req.method === 'POST' && p === '/api/resume') return send(res, 200, await runPy(['resume']));
+    if (p === '/api/kite/login') {
+      const r = await runPy(['login-url']);
+      if (!r.ok) return send(res, 400, '<p>Add KITE_API_KEY / KITE_API_SECRET to .env first.</p>', 'text/html');
+      res.writeHead(302, { Location: r.out.trim().split('\n').pop() }); return res.end();
+    }
+    if (p === '/api/kite/callback') {
+      const tok = u.searchParams.get('request_token');
+      if (!tok || !/^[A-Za-z0-9]+$/.test(tok)) return send(res, 400, 'missing request_token', 'text/plain');
+      const r = await runPy(['exchange-token', tok]);
+      res.writeHead(302, { Location: '/?kite=' + (r.ok ? 'ok' : 'fail') }); return res.end();
+    }
+    const f = path.join(PUB, p === '/' ? 'index.html' : path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
+    if (!f.startsWith(PUB) || !fs.existsSync(f)) return send(res, 404, 'not found', 'text/plain');
+    return send(res, 200, fs.readFileSync(f), MIME[path.extname(f)] || 'application/octet-stream');
+  } catch (e) { return send(res, 500, { error: String(e) }); }
+}).listen(PORT, '127.0.0.1', () => console.log(`Kite SMA Algo (India) dashboard → http://localhost:${PORT}`));

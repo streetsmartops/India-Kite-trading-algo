@@ -1,0 +1,9 @@
+{
+  "name": "kite-sma-algo-india-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local Mac dashboard for the Kite SMA crossover algo (India). No external dependencies.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=22.5" }
+}

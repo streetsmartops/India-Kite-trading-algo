@@ -1,0 +1,69 @@
+"""Command line entry point:  .venv/bin/python -m engine.cli <command>
+
+  scan [--force]     run one cycle now (--force ignores the entry time window)
+  run-day            the weekday loop launchd starts at 09:10 IST
+  report             write this week's report
+  backtest [years]   historical test of the same rules on the full universe
+  universe           refresh and print the universe
+  login-url          print the Kite login URL
+  exchange-token T   swap a Kite request_token for today's access token
+  pause | resume     kill switch for new orders
+  status             print state as JSON
+"""
+import json
+import sys
+
+from . import store
+from .config import load_config, KILL_SWITCH, live_enabled
+
+
+def main(argv=None):
+    a = argv or sys.argv[1:]
+    cmd = a[0] if a else "status"
+    cfg = load_config()
+    store.init(cfg["starting_capital"])
+    if cmd == "scan":
+        from .runner import cycle
+        print(json.dumps({"equity": cycle(cfg, force="--force" in a)}))
+    elif cmd == "run-day":
+        from .runner import run_day
+        run_day(cfg)
+    elif cmd == "report":
+        from .report import weekly_report
+        print(weekly_report(cfg))
+    elif cmd == "backtest":
+        from .backtest import run
+        from .data import YahooData, daily_history
+        from .universe import build_universe
+        yrs = a[1] if len(a) > 1 else "3"
+        uni = build_universe(cfg["universe"]["indices"], cfg["universe"]["refresh_days"])
+        syms = [u["symbol"] for u in uni["symbols"]]
+        store.log(f"Backtest: downloading {yrs}y daily candles for {len(syms)} symbols...")
+        hist = daily_history(YahooData(), syms, period=f"{yrs}y")
+        res = run(cfg, hist)
+        res.pop("curve"); res.pop("trades")
+        print(json.dumps(res, indent=1))
+    elif cmd == "universe":
+        from .universe import build_universe
+        u = build_universe(cfg["universe"]["indices"], force=True)
+        print(json.dumps({"count": len(u["symbols"]), "sources": u["sources"]}, indent=1))
+    elif cmd == "login-url":
+        from .kite_auth import login_url
+        print(login_url())
+    elif cmd == "exchange-token":
+        from .kite_auth import exchange
+        print(json.dumps({"user_id": exchange(a[1])}))
+    elif cmd == "pause":
+        KILL_SWITCH.touch(); store.log("Paused by user.")
+    elif cmd == "resume":
+        KILL_SWITCH.unlink(missing_ok=True); store.log("Resumed by user.")
+    elif cmd == "status":
+        print(json.dumps({"mode": cfg["mode"], "live_enabled": live_enabled(cfg), "cash": store.cash(),
+                          "positions": store.positions(), "paused": KILL_SWITCH.exists(),
+                          "last_cycle": store.get_meta("last_cycle")}, indent=1, default=str))
+    else:
+        print(__doc__)
+
+
+if __name__ == "__main__":
+    main()

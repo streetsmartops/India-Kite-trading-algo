@@ -1,0 +1,121 @@
+"""Brokers. PaperBroker simulates fills; KiteBroker places real CNC orders via Kite Connect.
+KiteBroker is only constructed when config mode == live AND KITE_LIVE_CONFIRM is set (see config.live_enabled)."""
+import math
+import time
+
+from . import store
+from .market_hours import now_ist
+
+TAG = "smaalgo"
+
+
+def tick_for(price):
+    """NSE equity tick-size bands (fallback when the instrument master is unavailable)."""
+    for limit, tick in ((250, 0.01), (1000, 0.05), (5000, 0.10), (10000, 0.50), (20000, 1.0)):
+        if price < limit:
+            return tick
+    return 5.0
+
+
+def round_tick(price, tick, up):
+    f = math.ceil if up else math.floor
+    return round(f(price / tick) * tick, 2)
+
+
+def delivery_charges(side, value):
+    """Approximate Zerodha equity-delivery charges (₹0 brokerage)."""
+    stt = 0.001 * value
+    exch = 0.0000297 * value
+    sebi = 0.000001 * value
+    stamp = 0.00015 * value if side == "BUY" else 0
+    gst = 0.18 * (exch + sebi)
+    dp = 15.93 if side == "SELL" else 0
+    return round(stt + exch + sebi + stamp + gst + dp, 2)
+
+
+def _book_fill(mode, sym, side, qty, price, fill, reason, broker_id, h52=None):
+    value = qty * fill
+    charges = delivery_charges(side, value)
+    pnl = None
+    with store.conn() as c:
+        cash = float(c.execute("SELECT value FROM meta WHERE key='cash'").fetchone()["value"])
+        if side == "BUY":
+            cash -= value + charges
+            c.execute("""INSERT INTO positions(symbol,exchange,qty,avg_price,entry_date,high_52w_at_entry,last_price,high_52w,updated_at)
+                         VALUES(?,?,?,?,?,?,?,?,?)""",
+                      (sym, "NSE", qty, fill, now_ist().date().isoformat(), h52, fill, h52, now_ist().isoformat()))
+        else:
+            p = c.execute("SELECT * FROM positions WHERE symbol=?", (sym,)).fetchone()
+            pnl = round((fill - p["avg_price"]) * qty - charges, 2)
+            cash += value - charges
+            c.execute("DELETE FROM positions WHERE symbol=?", (sym,))
+        c.execute("UPDATE meta SET value=? WHERE key='cash'", (str(round(cash, 2)),))
+        c.execute("""INSERT INTO orders(ts,mode,symbol,exchange,side,qty,price,fill_price,charges,status,broker_order_id,reason,pnl)
+                     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                  (now_ist().isoformat(timespec="seconds"), mode, sym, "NSE", side, qty, price, fill, charges,
+                   "COMPLETE", broker_id, reason, pnl))
+    store.log(f"{mode.upper()} {side} {qty} {sym} @ {fill:.2f} ({reason})")
+    return True
+
+
+class PaperBroker:
+    mode = "paper"
+
+    def __init__(self, slippage_pct=0.05):
+        self.slip = slippage_pct / 100
+
+    def buy(self, sym, qty, ltp, reason, h52=None):
+        return _book_fill("paper", sym, "BUY", qty, ltp, round(ltp * (1 + self.slip), 2), reason, "PAPER", h52)
+
+    def sell(self, sym, qty, ltp, reason):
+        return _book_fill("paper", sym, "SELL", qty, ltp, round(ltp * (1 - self.slip), 2), reason, "PAPER")
+
+
+class KiteBroker:
+    mode = "live"
+
+    def __init__(self, kite, data, cfg):
+        self.kite, self.data, self.cfg = kite, data, cfg
+        self.buf = cfg["execution"]["limit_buffer_pct"] / 100
+
+    def _place(self, sym, side, qty, ltp, reason, h52=None):
+        tick = (self.data.tick_size(sym) if hasattr(self.data, "tick_size") else None) or tick_for(ltp)
+        px = round_tick(ltp * (1 + self.buf) if side == "BUY" else ltp * (1 - self.buf), tick, up=side == "BUY")
+        k = self.kite
+        try:
+            oid = k.place_order(variety=k.VARIETY_REGULAR, exchange=k.EXCHANGE_NSE, tradingsymbol=sym,
+                                transaction_type=side, quantity=qty, product=k.PRODUCT_CNC,
+                                order_type=k.ORDER_TYPE_LIMIT, price=px, validity=k.VALIDITY_DAY, tag=TAG)
+        except Exception as e:
+            self._reject(sym, side, qty, px, f"{reason} | place failed: {e}")
+            return False
+        for _ in range(30):  # wait up to ~60s for fill
+            time.sleep(2)
+            hist = k.order_history(oid)
+            st = hist[-1]["status"]
+            if st == "COMPLETE":
+                fill = float(hist[-1]["average_price"])
+                filled = int(hist[-1]["filled_quantity"])
+                return _book_fill("live", sym, side, filled, px, fill, reason, oid, h52)
+            if st in ("REJECTED", "CANCELLED"):
+                self._reject(sym, side, qty, px, f"{reason} | {st}: {hist[-1].get('status_message')}", oid)
+                return False
+        try:
+            k.cancel_order(k.VARIETY_REGULAR, oid)
+        except Exception:
+            pass
+        self._reject(sym, side, qty, px, f"{reason} | not filled in 60s, cancelled", oid)
+        return False
+
+    def _reject(self, sym, side, qty, px, why, oid=""):
+        with store.conn() as c:
+            c.execute("""INSERT INTO orders(ts,mode,symbol,exchange,side,qty,price,status,broker_order_id,reason)
+                         VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                      (now_ist().isoformat(timespec="seconds"), "live", sym, "NSE", side, qty, px, "REJECTED", oid, why))
+        store.log(f"LIVE {side} {sym} failed: {why}", "WARN")
+
+    def buy(self, sym, qty, ltp, reason, h52=None):
+        return self._place(sym, "BUY", qty, ltp, reason, h52)
+
+    def sell(self, sym, qty, ltp, reason):
+        return self._place(sym, "SELL", qty, ltp, reason)
