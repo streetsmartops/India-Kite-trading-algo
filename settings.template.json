@@ -27,7 +27,7 @@
     "max_crossover_age_sessions": 1
   },
   "execution": {
-    "_help": "How orders are placed. Times are IST. stop_loss_pct: null = off, or e.g. 15 for a 15% stop-loss.",
+    "_help": "How orders are placed. Times are IST. stop_loss_pct: null = off, or e.g. 15 for a 15% stop-loss. margin_reserve: rupees always left untouched; when the free money (algo cash, and in live mode also your Kite equity margin) minus this reserve can't buy a share, the algo stops buying (sells continue).",
     "product": "CNC",
     "limit_buffer_pct": 0.5,
     "entry_window_ist": [
@@ -37,6 +37,7 @@
     "scan_interval_minutes": 5,
     "max_orders_per_day": 10,
     "max_order_value": 15000,
+    "margin_reserve": 0,
     "stop_loss_pct": null
   },
   "universe": {

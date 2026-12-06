@@ -121,6 +121,12 @@ To go back to paper: set `"mode": "paper"`, or clear `KITE_LIVE_CONFIRM`. Either
 - CNC delivery **LIMIT** orders at last price ±0.5%, rounded to the instrument's tick size. They're tagged `smaalgo`, so you can filter them in Kite.
 - If an order isn't filled within 60 s, it's cancelled and logged as `REJECTED` with the reason.
 - Guards: `max_orders_per_day` (10) and `max_order_value` (₹15,000).
+- **Margin check.** Before buying, the algo works out the money it may spend: the smaller of its own uninvested cash and the **free equity margin in your Kite account**, minus `margin_reserve`.
+  - When that can't buy even one share, buying stops for the scan.
+  - If Kite's margin can't be read (network or API error), no buys are made that scan.
+  - Sells always continue, and money from sells is used again automatically.
+  - The dashboard shows a yellow **Buys stopped: no margin** badge, the Engine log gets one line, and you get one macOS notification per day.
+  - In paper mode only the algo's own cash is used.
 
 ## 5. Settings (`settings.json`)
 
@@ -237,6 +243,7 @@ If you already own shares that the algo must **never buy or sell**, list them in
 | `execution.scan_interval_minutes` | `5` | Minutes between scans |
 | `execution.max_orders_per_day` | `10` | Safety cap |
 | `execution.max_order_value` | `15000` | Safety cap per order, in ₹ |
+| `execution.margin_reserve` | `0` | Rupees always left untouched. When the free money minus this reserve can't buy one share, the algo **stops buying** (see the margin check below). Optional: if it's missing, 0 is used |
 | `execution.stop_loss_pct` | `null` | `null` = off (the original rules). e.g. `15` sells after a 15% fall from entry |
 | `universe.indices` | `["NIFTY100", "NIFTY_MIDCAP150", "NIFTY_SMALLCAP250"]` | NSE lists to scan. `NIFTY50` is also available |
 | `universe.refresh_days` | `7` | How often the stock lists are re-downloaded |
@@ -275,6 +282,7 @@ PY login-url             # print Kite login URL
 
 | Symptom | Check / fix |
 |---|---|
+| Yellow **Buys stopped: no margin** badge | The money is used up. Hover over the badge for details. Buying resumes by itself when a position is sold or you add funds in Kite. To keep some cash aside, set `execution.margin_reserve` |
 | Dashboard won't open | `launchctl kickstart -k gui/$(id -u)/com.kitesmaalgo.india.dashboard`; check `logs/dashboard.err.log` |
 | No scans today | Is it a holiday in `data/holidays.json`? Was the Mac asleep or off at 09:10? See `logs/engine.log`. Start by hand: `launchctl kickstart gui/$(id -u)/com.kitesmaalgo.india.engine` |
 | "Kite not logged in today" | Click **Log in to Kite**. Tokens expire ~6 AM daily |

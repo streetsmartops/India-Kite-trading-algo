@@ -82,6 +82,7 @@ async function loadState() {
     `<span class="badge"><span class="dot ${mk.open ? 'g' : ''}"></span>Market ${mk.open ? 'open' : mk.tradingDay ? 'closed' : 'holiday/weekend'} · ${esc(mk.ist)} IST</span>`,
     `<span class="badge"><span class="dot ${S.kite.loggedIn ? 'g' : ''}"></span>Kite ${S.kite.loggedIn ? 'connected ' + esc(S.kite.user || '') : S.kite.apiKeyConfigured ? 'not logged in today' : 'API key not set'}</span>`,
     S.paused ? '<span class="badge"><span class="dot r"></span>PAUSED</span>' : '',
+    (() => { let b; try { b = m.buy_block && JSON.parse(m.buy_block); } catch {} return b ? `<span class="badge" title="${esc(b.why)} (as of ${esc(b.at.replace('T', ' '))}). Sells still run."><span class="dot y"></span>Buys stopped: no margin</span>` : ''; })(),
     `<span class="badge">Data: ${esc(m.data_source || '—')} · ${esc(m.universe_size || '—')} stocks</span>`,
   ].join('');
   $('#btnPause').textContent = S.paused ? 'Resume' : 'Pause';

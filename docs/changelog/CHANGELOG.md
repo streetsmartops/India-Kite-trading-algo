@@ -18,6 +18,22 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.6.0] - 2026-12-07
+### Added
+- **Margin check before buys.** The algo stops buying when the money is used up:
+  - **Paper mode:** the algo's own cash.
+  - **Live mode:** the smaller of the algo's cash and the **free equity margin in your Kite account**.
+  - In both modes, minus the new optional `execution.margin_reserve` (₹ always kept free, default 0).
+- **What happens when buying stops:**
+  - Remaining signals are skipped for that scan; sells continue.
+  - The dashboard shows a yellow **Buys stopped: no margin** badge.
+  - The Engine log gets one line, and a macOS notification is sent at most once a day.
+  - Buying resumes by itself when money is free again.
+  - If Kite's margin can't be read, no buys are made that scan (fail-safe).
+### Fixed
+- Order sizing now includes the limit-price buffer in live mode, so the worst-case cost of a buy stays inside the available money.
+- An older `settings.json` without `margin_reserve` still passes `engine.cli settings`.
+
 ## [1.5.0] - 2026-12-07
 ### Added
 - **Settings tab** in the dashboard. Change these without editing any file:

@@ -72,6 +72,12 @@ class PaperBroker:
     def __init__(self, slippage_pct=0.05):
         self.slip = slippage_pct / 100
 
+    cost_factor = 1.002  # slippage + buy charges, per rupee of order value
+
+    def available_funds(self):
+        """Paper: the algo's own uninvested cash."""
+        return store.cash()
+
     def buy(self, sym, qty, ltp, reason, h52=None):
         guard(sym, "BUY")
         return _book_fill("paper", sym, "BUY", qty, ltp, round(ltp * (1 + self.slip), 2), reason, "PAPER", h52)
@@ -124,6 +130,23 @@ class KiteBroker:
                          VALUES(?,?,?,?,?,?,?,?,?,?)""",
                       (now_ist().isoformat(timespec="seconds"), "live", sym, "NSE", side, qty, px, "REJECTED", oid, why))
         store.log(f"LIVE {side} {sym} failed: {why}", "WARN")
+
+    @property
+    def cost_factor(self):  # limit price buffer + buy charges, per rupee of order value
+        return 1 + self.buf + 0.002
+
+    def available_funds(self):
+        """Live: the smaller of the algo's own cash and the free equity margin in your Kite account.
+        Returns None if Kite can't be asked (then no buys are made — fail safe)."""
+        try:
+            m = self.kite.margins("equity")
+            free = m.get("net")
+            if free is None:
+                free = m.get("available", {}).get("live_balance")
+            return min(store.cash(), float(free))
+        except Exception as e:
+            store.log(f"Could not read Kite margin ({e}) - no new buys this scan.", "WARN")
+            return None
 
     def buy(self, sym, qty, ltp, reason, h52=None):
         return self._place(sym, "BUY", qty, ltp, reason, h52)

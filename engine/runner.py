@@ -29,6 +29,18 @@ def _last_signal(sym, date):
         return dict(r) if r else None
 
 
+def _block_buys(why, skipped):
+    """No money left for new buys: log it, show it on the dashboard, notify once a day. Sells still run."""
+    prev = store.get_meta("buy_block", "")
+    store.set_meta("buy_block", json.dumps({"why": why, "at": now_ist().isoformat(timespec="minutes")}))
+    if not prev:  # log when buys first stop, not on every 5-minute scan
+        store.log(f"No new buys - {why}. {skipped} verified signal(s) skipped; sells continue.", "WARN")
+    today = now_ist().date().isoformat()
+    if store.get_meta("buy_block_notified") != today:
+        store.set_meta("buy_block_notified", today)
+        notify("Kite SMA Algo: buys stopped", why[:120])
+
+
 def cycle(cfg, force=False):
     store.init(cfg["starting_capital"])
     t0 = time.time()
@@ -94,7 +106,17 @@ def cycle(cfg, force=False):
             if sig["verified"]:
                 sigs.append(sig)
         sigs.sort(key=lambda x: x["spread_pct"], reverse=True)
+        n_verified = len(sigs)
         equity = store.snapshot_equity()
+        funds, blocked = None, False
+        if sigs and slots > 0:
+            raw = broker.available_funds()
+            funds = None if raw is None else raw - float(ex.get("margin_reserve", 0) or 0)
+            if funds is None or funds <= 0:
+                why = ("Kite margin could not be read" if funds is None else
+                       f"margin exhausted: ₹{max(raw, 0):,.0f} free, reserve ₹{float(ex.get('margin_reserve', 0) or 0):,.0f}")
+                _block_buys(why, len(sigs))
+                blocked, sigs = True, []
         for sig in sigs:
             if slots <= 0:
                 break
@@ -102,10 +124,16 @@ def cycle(cfg, force=False):
                 store.log("Daily order cap reached.", "WARN")
                 break
             ltp = sig["ltp"] or sig["close"]
-            alloc = min(store.cash(), equity * cfg["per_position_pct"] / 100, ex["max_order_value"])
-            qty = math.floor(alloc / (ltp * 1.002))
+            cap = min(equity * cfg["per_position_pct"] / 100, ex["max_order_value"])
+            alloc = min(funds, cap)
+            qty = math.floor(alloc / (ltp * broker.cost_factor))
             if qty < 1:
-                store.log(f"Skip {sig['symbol']}: ₹{alloc:.0f} can't buy 1 share @ {ltp:.2f}")
+                if funds < ltp * broker.cost_factor:  # the money is what ran out, not the per-stock limit
+                    _block_buys(f"margin exhausted: ₹{funds:,.0f} left can't buy 1 share of {sig['symbol']} @ {ltp:,.2f}",
+                                len(sigs) - sigs.index(sig))
+                    blocked = True
+                    break
+                store.log(f"Skip {sig['symbol']}: per-stock limit ₹{cap:,.0f} can't buy 1 share @ {ltp:,.2f}")
                 continue
             ok = broker.buy(sig["symbol"], qty, ltp,
                             f"SMA{fast}/{slow} cross {sig['date']} verified ({len(sig['checks'])} checks)", sig["high_52w"])
@@ -114,7 +142,12 @@ def cycle(cfg, force=False):
             if ok:
                 slots -= 1
                 bought += 1
-        store.log(f"Scan: {len(cands)} crossover candidates, {len(sigs)} verified, {bought} bought.")
+                funds -= qty * ltp * broker.cost_factor
+        store.log(f"Scan: {len(cands)} crossover candidates, {n_verified} verified, {bought} bought.")
+        if not blocked and funds is not None:
+            if store.get_meta("buy_block", ""):
+                store.log("Money available again - buys resumed.")
+            store.set_meta("buy_block", "")  # money was available this scan
 
     eq = store.snapshot_equity()
     store.set_meta("last_cycle", now_ist().isoformat(timespec="seconds"))

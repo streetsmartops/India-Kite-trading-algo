@@ -39,13 +39,15 @@ def settings_check():
         return 1
     tpl = json.loads(SETTINGS_TEMPLATE.read_text())
     problems = []
+    optional = {"execution.margin_reserve"}  # newer settings with a safe default; missing is fine
     for k, v in tpl.items():
         if k.startswith("_"):
             continue
         if k not in cfg:
             problems.append(f"missing setting \"{k}\" (template value: {json.dumps(v)})")
         elif isinstance(v, dict):
-            problems += [f"missing setting \"{k}.{kk}\"" for kk in v if not kk.startswith("_") and kk not in cfg[k]]
+            problems += [f"missing setting \"{k}.{kk}\"" for kk in v
+                         if not kk.startswith("_") and kk not in cfg[k] and f"{k}.{kk}" not in optional]
     if cfg.get("mode") not in ("paper", "live"):
         problems.append('mode must be "paper" or "live"')
     prot = cfg.get("protected_symbols", [])
