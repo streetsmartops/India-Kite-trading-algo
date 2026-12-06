@@ -3,7 +3,7 @@
 This guide assumes **no programming experience**. You'll copy and paste commands into the Mac **Terminal** app. Each step says what you should see.
 
 > Everything runs **on your own Mac**. Nothing is sent anywhere except market-data requests and, in live mode only, orders to your own Zerodha account.
-> **Paper trading is the default.** You can't lose money until you deliberately switch to live ([ZERODHA_SETUP.md](ZERODHA_SETUP.md)).
+> **Paper trading is the default.** You can't lose money until you deliberately switch to live ([Kite Connect setup](../kite-setup/KITE_CONNECT_SETUP.md)).
 
 ---
 
@@ -117,6 +117,7 @@ open http://localhost:5006
 
 Take a tour:
 - **Overview:** money, profit/loss, equity chart, engine log
+- **Trading view:** a chart per stock with SMA 6, SMA 30, crossovers, the 52-week-high sell line and the 9 checks
 - **Signals:** every crossover found. Click one to see the 9 checks
 - **Test run:** the historical test from step 6
 - **Setup & help:** the active rules
@@ -130,8 +131,8 @@ The algo only runs while the Mac is **on, awake and connected**, 09:15–15:30 I
 ## 11. Next steps
 
 - Watch it in paper mode for a few weeks. Read the **Weekly reports** tab every weekend.
-- When you're ready for real money, follow **[ZERODHA_SETUP.md](ZERODHA_SETUP.md)**.
-- For day-to-day operation, see **[RUNBOOK.md](../RUNBOOK.md)**.
+- When you're ready for real money, follow **[Kite Connect setup](../kite-setup/KITE_CONNECT_SETUP.md)**.
+- For day-to-day operation, see **[RUNBOOK.md](../runbook/RUNBOOK.md)**.
 
 ## Uninstall
 

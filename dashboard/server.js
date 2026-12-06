@@ -54,6 +54,15 @@ function runPy(args) {
   });
 }
 
+function runPyFree(args) {  // read-only commands that may run alongside a scan
+  return new Promise((resolve) => {
+    const p = spawn(PY, ['-W', 'ignore', '-m', 'engine.cli', ...args], { cwd: ROOT });
+    let out = '';
+    p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d);
+    p.on('close', code => resolve({ ok: code === 0, out }));
+  });
+}
+
 function state() {
   const m = meta(), c = cfg();
   const pos = q('SELECT * FROM positions ORDER BY entry_date');
@@ -108,6 +117,26 @@ http.createServer(async (req, res) => {
     if (req.method === 'POST' && p === '/api/scan') {
       // In live mode a manual scan still respects the entry time window (no --force).
       return send(res, 200, await runPy(cfg().mode === 'live' ? ['scan'] : ['scan', '--force']));
+    }
+    if (p === '/api/tv/list') {
+      const pos = q('SELECT symbol FROM positions').map(r => r.symbol);
+      const traded = q("SELECT symbol, MAX(ts) ts FROM orders WHERE status='COMPLETE' GROUP BY symbol ORDER BY ts DESC").map(r => r.symbol);
+      const sig = q(`SELECT s.symbol, s.action, s.verified, s.signal_date, s.checks FROM signals s
+                     JOIN (SELECT symbol, MAX(id) id FROM signals GROUP BY symbol) m ON m.id = s.id ORDER BY s.id DESC`);
+      return send(res, 200, { positions: pos, traded, signals: sig.map(s => {
+        const ch = JSON.parse(s.checks || '[]');
+        return { symbol: s.symbol, action: s.action, verified: !!s.verified, date: s.signal_date, passed: ch.filter(c => c.pass).length, total: ch.length };
+      }) });
+    }
+    if (p === '/api/chart') {
+      const sym = (u.searchParams.get('symbol') || '').toUpperCase();
+      if (!/^[A-Z0-9&_-]{1,20}$/.test(sym)) return send(res, 400, { error: 'bad symbol' });
+      const r = await runPyFree(['chart', sym]);
+      try { return send(res, 200, JSON.parse(r.out.trim().split('\n').pop())); } catch { return send(res, 500, { error: r.out.slice(-500) }); }
+    }
+    if (p === '/api/kite/check') {
+      const r = await runPy(['kite-check', '--json']);
+      try { return send(res, 200, JSON.parse(r.out.trim().split('\n').pop())); } catch { return send(res, 500, { ok: false, error: r.out }); }
     }
     if (req.method === 'POST' && p === '/api/report') return send(res, 200, await runPy(['report']));
     if (req.method === 'POST' && p === '/api/pause') return send(res, 200, await runPy(['pause']));

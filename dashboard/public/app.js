@@ -169,12 +169,13 @@ function loadSetup() {
   <li>Register your static IP with Zerodha if their API order rules require it for your account.</li>
   <li>Set <code>"mode": "live"</code> in <code>config.json</code> and <code>KITE_LIVE_CONFIRM=I_ACCEPT_LIVE_TRADING_RISK</code> in <code>.env</code>. Both are required.</li>
   <li>Each trading morning click <b>Log in to Kite</b> (Kite sessions expire daily ~6 AM).</li></ol>
-  <p class="warn">Paper mode is the default. Pause stops all new orders instantly (positions are kept). The algo only ever sells shares it bought itself. Full runbook: <code>RUNBOOK.md</code> in the project folder.</p>`;
+  <p class="warn">Paper mode is the default. Pause stops all new orders instantly (positions are kept). The algo only ever sells shares it bought itself. Guides: <code>docs/kite-setup/</code> and <code>docs/runbook/</code> in the project folder.</p>`;
 }
 
 async function load(tab) {
   await loadState();
   if (tab === 'overview') await loadOverview();
+  if (tab === 'trading') await loadTrading();
   if (tab === 'signals') await loadSignals();
   if (tab === 'orders') await loadOrders();
   if (tab === 'reports') await loadReports();
@@ -190,6 +191,19 @@ async function act(btn, url, label) {
 }
 $('#btnScan').onclick = e => act(e.target, '/api/scan', 'Scanning…');
 $('#btnPause').onclick = e => act(e.target, S?.paused ? '/api/resume' : '/api/pause', '…');
+async function kiteCheck(btn) {
+  btn.disabled = true; const t = btn.textContent; btn.textContent = 'Testing…';
+  document.querySelector('#tabs button[data-tab="setup"]').click();
+  try {
+    const r = await get('/api/kite/check');
+    const ic = { PASS: '✅', WARN: '⚠️', FAIL: '❌', SKIP: '⏭️' };
+    $('#chkTime').textContent = (r.ok ? 'Kite is up and connected · ' : 'Not fully connected · ') + (r.checked_at || '').replace('T', ' ');
+    $('#chkBody').innerHTML = '<table><tr><th></th><th>Check</th><th>Result</th><th>What to do</th></tr>' + (r.results || []).map(x =>
+      `<tr><td>${ic[x.status]}</td><td><b>${esc(x.check)}</b></td><td>${esc(x.detail)}</td><td class="muted">${x.status === 'PASS' ? '' : esc(x.fix)}</td></tr>`).join('') + '</table>';
+    toast(r.ok ? '✓ Kite is up and connected' : '⚠ Kite not fully connected — see Setup tab');
+  } finally { btn.disabled = false; btn.textContent = t; }
+}
+$('#btnCheck').onclick = e => kiteCheck(e.target);
 $('#btnReport').onclick = e => act(e.target, '/api/report', 'Generating…');
 
 const kp = new URLSearchParams(location.search).get('kite');
@@ -197,4 +211,105 @@ if (kp) { toast(kp === 'ok' ? '✓ Logged in to Kite for today' : '⚠ Kite logi
 let start = 'overview'; try { start = localStorage.getItem('tab') || 'overview'; } catch {}
 (document.querySelector(`#tabs button[data-tab="${start}"]`) || document.querySelector('#tabs button')).click();
 setInterval(() => load(cur()), 30000);
-window.addEventListener('resize', () => { if (cur() === 'overview' || cur() === 'backtest') load(cur()); });
+window.addEventListener('resize', () => { if (cur() === 'overview' || cur() === 'backtest') load(cur()); if (cur() === 'trading' && TV.sym) openSymbol(TV.sym); });
+
+// ================= Trading view =================
+let TV = { sym: null, list: null };
+const pillFor = a => a === 'BUY' ? '<span class="pill b">BOUGHT</span>' : a === 'VERIFIED' ? '<span class="pill g">VERIFIED</span>' : a === 'REJECTED' ? '<span class="pill r">REJECTED</span>' : a ? `<span class="pill">${esc(a)}</span>` : '';
+
+async function loadTrading() {
+  TV.list = await get('/api/tv/list');
+  renderTvList();
+  const first = TV.sym || TV.list.positions[0] || TV.list.traded[0] || TV.list.signals[0]?.symbol;
+  if (first && !TV.shown) { TV.shown = true; openSymbol(first); }
+}
+
+function renderTvList() {
+  const f = ($('#tvSearch').value || '').toUpperCase(), L = TV.list; if (!L) return;
+  const sigMap = Object.fromEntries(L.signals.map(s => [s.symbol, s]));
+  const item = (s, right) => s.includes(f) ? `<div class="tv-item ${s === TV.sym ? 'on' : ''}" data-s="${esc(s)}"><b>${esc(s)}</b>${right || ''}</div>` : '';
+  const grp = (t, rows) => rows.trim() ? `<div class="tv-group">${t}</div>${rows}` : '';
+  const ver = L.signals.filter(s => s.verified && s.action !== 'BUY' && !L.positions.includes(s.symbol));
+  const rej = L.signals.filter(s => !s.verified);
+  $('#tvList').innerHTML =
+    grp('Holding now', L.positions.map(s => item(s, '<span class="pill b">HELD</span>')).join('')) +
+    grp('Traded before', L.traded.filter(s => !L.positions.includes(s)).map(s => item(s, pillFor(sigMap[s]?.action))).join('')) +
+    grp('Verified signals', ver.map(s => item(s.symbol, `<span class="muted">${s.passed}/${s.total}</span>`)).join('')) +
+    grp('Rejected signals', rej.map(s => item(s.symbol, `<span class="muted">${s.passed}/${s.total}</span>`)).join('')) ||
+    '<div class="empty">No signals yet — run a scan.</div>';
+  document.querySelectorAll('.tv-item').forEach(el => el.onclick = () => openSymbol(el.dataset.s));
+}
+$('#tvSearch').addEventListener('input', renderTvList);
+$('#tvSearch').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.value.trim()) openSymbol(e.target.value.trim().toUpperCase()); });
+
+function checksList(ch) {
+  if (!ch || !ch.length) return '<div class="empty">No signal recorded for this stock.</div>';
+  return `<div class="chk">${ch.map(c => `<div>${c.pass ? '✅' : '❌'}</div><div><b>${esc(c.name)}</b> — ${esc(c.detail)}</div>`).join('')}</div>`;
+}
+
+async function openSymbol(sym) {
+  TV.sym = sym; renderTvList();
+  $('#tvTitle').textContent = sym; $('#tvSub').textContent = 'Loading…'; $('#tvChart').innerHTML = '';
+  const d = await get('/api/chart?symbol=' + encodeURIComponent(sym));
+  if (d.error) { $('#tvSub').textContent = d.error; return; }
+  const last = d.candles[d.candles.length - 1];
+  const pills = [];
+  if (d.protected) pills.push('<span class="pill r">PROTECTED · never traded</span>');
+  if (d.position) pills.push('<span class="pill b">HELD</span>');
+  if (d.signal_at_entry) pills.push(pillFor(d.signal_at_entry.action));
+  $('#tvPills').innerHTML = pills.join(' ');
+  const gap = last.h52 ? ((last.h52 / last.c - 1) * 100).toFixed(1) : '—';
+  $('#tvSub').innerHTML = `Close ${last.c.toFixed(2)} · SMA${d.fast} ${last.f?.toFixed(2)} · SMA${d.slow} ${last.s?.toFixed(2)} · 52w high ${last.h52?.toFixed(2)} (${gap}% above close)` +
+    (d.last_bullish_cross ? ` · last bullish cross <b>${d.last_bullish_cross}</b>` : '') + ` · data: ${esc(d.source)}`;
+  $('#tvLegend').innerHTML = `<span><i style="background:var(--series-1)"></i>Close</span><span><i style="background:var(--series-2)"></i>SMA ${d.fast}</span>` +
+    `<span><i style="background:var(--series-3)"></i>SMA ${d.slow}</span><span><i class="dash"></i>52-week high (sell level)</span>` +
+    `<span>● bullish cross</span><span>▲ algo buy · ▼ algo sell</span>`;
+  tvChart($('#tvChart'), d);
+  const s = d.signal_at_entry;
+  $('#tvSigWhen').textContent = s ? `cross evaluated on ${s.signal_date} candle → ${s.action}` : '';
+  $('#tvChecksSig').innerHTML = checksList(s?.checks);
+  $('#tvNowWhen').textContent = `${d.checks_now.date} close · ${d.checks_now.verified ? 'would BUY now' : 'would not buy now'}`;
+  $('#tvChecksNow').innerHTML = checksList(d.checks_now.checks);
+  $('#tvTrades').innerHTML = !d.trades.length ? '<div class="empty">The algo has not traded this stock.</div>' :
+    `<table><tr><th>Time</th><th>Mode</th><th>Side</th><th class="n">Qty</th><th class="n">Price</th><th class="n">P&amp;L</th><th>Reason</th></tr>` +
+    d.trades.map(t => `<tr><td>${esc(t.ts.slice(0, 16).replace('T', ' '))}</td><td>${esc(t.mode)}</td><td>${pillFor(t.side === 'BUY' ? 'BUY' : 'SELL')}</td><td class="n">${t.qty}</td><td class="n">${t.fill_price.toFixed(2)}</td><td class="n ${cls(t.pnl)}">${t.pnl == null ? '' : inr(t.pnl)}</td><td class="muted">${esc(t.reason)}</td></tr>`).join('') + '</table>';
+}
+
+function tvChart(el, d) {
+  const C = d.candles, W = el.clientWidth || 900, H = el.clientHeight || 380, m = { l: 58, r: 16, t: 14, b: 26 };
+  const vals = C.flatMap(c => [c.c, c.f, c.s, c.h52]).filter(v => v != null);
+  d.trades.forEach(t => vals.push(t.fill_price));
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
+  const X = i => m.l + i / (C.length - 1) * (W - m.l - m.r), Y = v => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
+  const path = k => C.map((c, i) => c[k] == null ? null : `${X(i).toFixed(1)},${Y(c[k]).toFixed(1)}`).reduce((a, p) => p ? a + (a && !a.endsWith('M') ? 'L' : '') + p : a + (a ? ' M' : ''), 'M');
+  let grid = '';
+  for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4; grid += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(0)}</text>`; }
+  const xt = [0, Math.floor(C.length / 3), Math.floor(2 * C.length / 3), C.length - 1].map(i => `<text x="${X(i)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === C.length - 1 ? 'end' : 'middle'}">${C[i].d}</text>`).join('');
+  const idx = Object.fromEntries(C.map((c, i) => [c.d, i]));
+  const crosses = C.map((c, i) => c.x === 1 && c.s != null ? `<circle cx="${X(i)}" cy="${Y(c.s)}" r="5" fill="var(--series-3)" stroke="var(--surface-1)" stroke-width="2"><title>Bullish cross ${c.d}</title></circle>` : '').join('');
+  const trades = d.trades.map(t => {
+    const i = idx[t.ts.slice(0, 10)] ?? C.length - 1, x = X(i), y = Y(t.fill_price), up = t.side === 'BUY';
+    const pts = up ? `${x},${y + 4} ${x - 7},${y + 15} ${x + 7},${y + 15}` : `${x},${y - 4} ${x - 7},${y - 15} ${x + 7},${y - 15}`;
+    return `<polygon points="${pts}" fill="var(--text-primary)" stroke="var(--surface-1)" stroke-width="1.5"/><text x="${x > W - 80 ? x + 8 : x}" y="${up ? y + 27 : y - 19}" text-anchor="${x > W - 80 ? 'end' : 'middle'}" style="fill:var(--text-primary);font-weight:600">${up ? 'BUY' : 'SELL'} ${t.fill_price.toFixed(0)}</text>`;
+  }).join('');
+  const lastI = C.length - 1, l = C[lastI];
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(d.symbol)} price with SMA ${d.fast} and SMA ${d.slow}"><g class="grid">${grid}</g>
+    <path d="${path('h52')}" fill="none" stroke="var(--text-secondary)" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <text x="${W - m.r}" y="${Y(l.h52) - 6}" text-anchor="end">52w high ${l.h52.toFixed(0)}</text>
+    <path d="${path('s')}" fill="none" stroke="var(--series-3)" stroke-width="2" stroke-linejoin="round"/>
+    <path d="${path('f')}" fill="none" stroke="var(--series-2)" stroke-width="2" stroke-linejoin="round"/>
+    <path d="${path('c')}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round"/>
+    ${crosses}${trades}${xt}
+    <line id="tvx" y1="${m.t}" y2="${H - m.b}" stroke="var(--text-secondary)" visibility="hidden"/>
+    <rect x="${m.l}" y="0" width="${W - m.l - m.r}" height="${H}" fill="transparent"/></svg>`;
+  const svg = el.querySelector('svg'), tip = $('#tip'), xl = svg.querySelector('#tvx');
+  svg.onmousemove = e => {
+    const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(lastI, Math.round((x - m.l) / (W - m.l - m.r) * lastI))), c = C[i];
+    xl.setAttribute('x1', X(i)); xl.setAttribute('x2', X(i)); xl.setAttribute('visibility', 'visible');
+    const f = v => v == null ? '—' : v.toFixed(2);
+    tip.innerHTML = `<b>${c.d}</b>${c.x === 1 ? ' · <b>bullish cross</b>' : c.x === -1 ? ' · bearish cross' : ''}<br>Close ${f(c.c)}<br>SMA ${d.fast} ${f(c.f)} · SMA ${d.slow} ${f(c.s)}<br><span class="muted">52w high ${f(c.h52)}</span>`;
+    tip.style.display = 'block'; tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY - 10) + 'px';
+  };
+  svg.onmouseleave = () => { tip.style.display = 'none'; xl.setAttribute('visibility', 'hidden'); };
+}

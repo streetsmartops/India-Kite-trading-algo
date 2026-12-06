@@ -9,6 +9,8 @@
   exchange-token T   swap a Kite request_token for today's access token
   pause | resume     kill switch for new orders
   status             print state as JSON
+  chart SYMBOL       JSON chart data for the Trading view
+  kite-check [--json] verify Kite Connect setup and that Kite is up (read-only)
 """
 import json
 import sys
@@ -55,6 +57,13 @@ def main(argv=None):
     elif cmd == "exchange-token":
         from .kite_auth import exchange
         print(json.dumps({"user_id": exchange(a[1])}))
+    elif cmd == "chart":
+        from .chart import chart
+        print(json.dumps(chart(a[1].upper()), default=str))
+    elif cmd == "kite-check":
+        from .kite_check import run, print_report
+        rep = run()
+        print(json.dumps(rep, ensure_ascii=False)) if "--json" in a else print_report(rep)
     elif cmd == "pause":
         KILL_SWITCH.touch(); store.log("Paused by user.")
     elif cmd == "resume":

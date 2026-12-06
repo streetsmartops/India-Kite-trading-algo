@@ -39,7 +39,8 @@ The engine starts by itself on weekdays. Open the dashboard to watch it.
 ### Live mode: every trading morning, before 09:15
 1. Open the dashboard and click **Log in to Kite**.
 2. Log in on kite.zerodha.com. You're sent back to the dashboard, and the badge shows **Kite connected**.
-3. Make sure the badges show **LIVE — real orders** and **Market open** once it's 09:15.
+3. Click **Test Kite**. It should report "Kite is UP and the algo is connected".
+4. Make sure the badges show **LIVE — real orders** and **Market open** once it's 09:15.
 
 If you skip the login in live mode, the engine runs **monitor-only** (no orders) and shows a macOS notification.
 
@@ -57,6 +58,7 @@ If you skip the login in live mode, the engine runs **monitor-only** (no orders)
 | Tab | Use it for |
 |---|---|
 | **Overview** | Equity, return, cash, P&L, win rate, equity chart (hover for values), open positions, engine log |
+| **Trading view** | Chart per stock: close, SMA 6, SMA 30, bullish crossovers, the 52-week-high sell line, algo buys and sells, and the 9 checks (at signal time and on the latest candle). Type any symbol in the search box |
 | **Positions** | Each holding's progress toward its 52-week-high exit |
 | **Signals** | Every crossover seen. Click a row to see all 9 verification checks |
 | **Orders** | Every paper/live order with fill, charges, P&L and reason |
@@ -70,7 +72,7 @@ Buttons:
 
 ## 4. Going live
 
-> The full step-by-step guide is in [docs/ZERODHA_SETUP.md](docs/ZERODHA_SETUP.md). Summary:
+> The full step-by-step guide is in [docs/kite-setup/KITE_CONNECT_SETUP.md](../kite-setup/KITE_CONNECT_SETUP.md). Summary:
 
 > Do these yourself. Paper-trade for at least a few weeks first and review the weekly reports.
 
@@ -118,6 +120,8 @@ Changes take effect at the next cycle. No restart is needed.
 
 ```bash
 PY status                # mode, cash, positions, pause state (JSON)
+PY kite-check            # is Kite up and is the algo connected? (read-only)
+PY chart SYMBOL          # chart data used by the Trading view
 PY scan                  # one cycle (respects entry window)
 PY scan --force          # one cycle, ignore entry window (paper testing)
 PY run-day               # the full weekday loop (what launchd runs)

@@ -39,9 +39,11 @@ DO THIS, IN ORDER, confirming each step worked before moving on:
    protected holdings were bought or sold.
 7. Install the weekday scheduler, the dashboard service and the Mac app:  ./scripts/install_mac.sh
    Confirm the dashboard answers at http://localhost:5006 and open it for me.
-8. Walk me through the dashboard tabs (Overview, Positions, Signals, Orders, Weekly reports,
-   Test run, Setup & help) in 5-6 short bullets.
-9. Tell me exactly what I must do myself to go live later, pointing to docs/ZERODHA_SETUP.md:
+   Run the read-only Kite health check (.venv/bin/python -W ignore -m engine.cli kite-check)
+   and explain each line; before Kite is configured, the expected result is "not connected yet".
+8. Walk me through the dashboard tabs (Overview, Trading view, Positions, Signals, Orders,
+   Weekly reports, Test run, Setup & help) in 5-6 short bullets.
+9. Tell me exactly what I must do myself to go live later, pointing to docs/kite-setup/KITE_CONNECT_SETUP.md:
    Kite Connect app, API key/secret in .env (I type them), redirect URL, static IP, DDPI,
    the two live switches, and the daily morning login.
 
@@ -104,9 +106,11 @@ SCHEDULE (macOS launchd)
 
 DASHBOARD (Node.js, no npm dependencies, use built-in node:sqlite)
 - Tabs: Overview (KPI tiles, equity line chart with hover tooltip, positions, engine log),
+  Trading view (per-stock chart: close, SMA6, SMA30, 52-week-high line, bullish-cross markers,
+  algo buy/sell markers, and the 9 checks at signal time and on the latest candle),
   Positions (progress to 52-week-high exit), Signals (expandable verification checks),
   Orders, Weekly reports (list + embedded view), Test run (backtest), Setup & help.
-- Buttons: Run scan now, Pause/Resume, Log in to Kite. Light and dark mode. Auto-refresh.
+- Buttons: Run scan now, Pause/Resume, Log in to Kite, Test Kite (read-only health check). Light and dark mode. Auto-refresh.
 
 TESTING
 - A daily-bar backtest of the exact same rules over 3 years: signal on day d-1 close, buy at
@@ -115,8 +119,9 @@ TESTING
 - Run the backtest and one forced paper scan, and show me the results honestly.
 
 DELIVERABLES
-- README.md, RUNBOOK.md (daily operation, go-live, config reference, troubleshooting,
-  emergency stop), docs/GETTING_STARTED.md for beginners, docs/ZERODHA_SETUP.md.
+- docs/readme/ (README + beginner GETTING_STARTED), docs/runbook/RUNBOOK.md (daily operation,
+  go-live, config reference, troubleshooting, emergency stop), docs/kite-setup/ (developer
+  account, app, API key/secret, read-only `kite-check` health check), docs/prompt/PROMPT.md.
 - .gitignore that excludes .env, data/, logs/, .venv/, config.json (ship config.example.json).
 
 RULES FOR YOU: never place real orders, never enable live mode, never ask me to paste secrets

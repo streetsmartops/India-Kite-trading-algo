@@ -13,10 +13,12 @@
     <button id="btnScan" class="primary">Run scan now</button>
     <button id="btnPause">Pause</button>
     <a id="btnLogin" class="btn" href="/api/kite/login">Log in to Kite</a>
+    <button id="btnCheck">Test Kite</button>
   </div>
 </header>
 <nav class="tabs" id="tabs">
   <button data-tab="overview" class="on">Overview</button>
+  <button data-tab="trading">Trading view</button>
   <button data-tab="positions">Positions</button>
   <button data-tab="signals">Signals</button>
   <button data-tab="orders">Orders</button>
@@ -31,6 +33,26 @@
     <div class="grid2">
       <div class="card"><div class="card-h"><h2>Open positions</h2></div><div id="posMini"></div></div>
       <div class="card"><div class="card-h"><h2>Engine log</h2></div><div id="events" class="log"></div></div>
+    </div>
+  </section>
+  <section id="trading" class="tab">
+    <div class="tv">
+      <aside class="card tv-list">
+        <input id="tvSearch" class="tv-search" placeholder="Search or type any symbol + Enter" aria-label="Search symbol">
+        <div id="tvList"></div>
+      </aside>
+      <div class="tv-main">
+        <div class="card">
+          <div class="card-h"><div><h2 id="tvTitle">Pick a stock</h2><div class="muted" id="tvSub">Held positions, trades and crossover signals are listed on the left</div></div><div id="tvPills"></div></div>
+          <div class="legend" id="tvLegend"></div>
+          <div id="tvChart" class="chart tall"></div>
+        </div>
+        <div class="grid2">
+          <div class="card"><div class="card-h"><h2>9 checks when the signal fired</h2><span class="muted" id="tvSigWhen"></span></div><div id="tvChecksSig"></div></div>
+          <div class="card"><div class="card-h"><h2>9 checks on the latest candle</h2><span class="muted" id="tvNowWhen"></span></div><div id="tvChecksNow"></div></div>
+        </div>
+        <div class="card"><div class="card-h"><h2>Algo trades in this stock</h2></div><div id="tvTrades"></div></div>
+      </div>
     </div>
   </section>
   <section id="positions" class="tab"><div class="card"><div class="card-h"><h2>Open positions</h2><span class="muted">Each exits automatically when price reaches its 52-week high</span></div><div id="posFull"></div></div></section>
@@ -48,7 +70,10 @@
       <div class="card"><div class="card-h"><h2>Still open at end of test</h2></div><div id="btOpen" class="scroll"></div></div>
     </div>
   </section>
-  <section id="setup" class="tab"><div class="card prose" id="setupBody"></div></section>
+  <section id="setup" class="tab">
+    <div class="card"><div class="card-h"><h2>Kite connection health</h2><span class="muted" id="chkTime">Click "Test Kite" to run a read-only check</span></div><div id="chkBody"></div></div>
+    <div class="card prose" id="setupBody"></div>
+  </section>
 </main>
 <div id="toast" class="toast"></div>
 <div id="tip" class="tip"></div>

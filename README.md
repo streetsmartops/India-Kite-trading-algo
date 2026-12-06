@@ -1,116 +1,33 @@
 # India Kite Trading Algo — SMA 6/30 Crossover
 
-An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on weekdays while Indian markets are open. It comes with a local dashboard, weekly reports and a historical test run.
+An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on weekdays during Indian market hours. It comes with a local dashboard, a Trading view, weekly reports and a historical test run.
 
-| | |
+- **Buy:** the 6-day SMA crosses above the 30-day SMA on a completed daily candle, and the signal passes 9 verification checks.
+- **Sell:** the price reaches the stock's 52-week high.
+- **Universe:** Nifty 100, Nifty Midcap 150 and Nifty Smallcap 250.
+- **Protected holdings:** stocks you list are never bought or sold.
+- **Paper trading by default.**
+
+> ⚠️ This is educational software, not investment advice.
+
+## Documentation
+
+| Folder | What's inside |
 |---|---|
-| **Buy** | The 6-day SMA crosses above the 30-day SMA on a **completed** daily candle, and the signal passes 9 verification checks |
-| **Sell** | The live price reaches the stock's **52-week high** |
-| **Universe** | NSE lists: **Nifty 100, Nifty Midcap 150, Nifty Smallcap 250** (~495 stocks, refreshed weekly) |
-| **Protected holdings** | Symbols you list in `protected_symbols` are **never bought or sold**, in any mode |
-| **Capital** | ₹50,000 by default, split across up to 5 positions (20% of equity each), CNC delivery |
-| **Schedule** | Mon–Fri, 09:15–15:30 IST, a scan every 5 minutes; NSE holidays are skipped |
-| **Stack** | Python engine (pandas, kiteconnect, yfinance) and a Node.js dashboard (no npm dependencies) |
-| **Default mode** | **Paper trading.** Live orders need two explicit switches that you set yourself |
+| 📘 **[docs/readme/](docs/readme/)** | [Project overview](docs/readme/README.md): strategy, the 9 checks, safety layers, test results, limitations. Also the [beginner guide](docs/readme/GETTING_STARTED.md), which covers install to first paper scan |
+| 🔑 **[docs/kite-setup/](docs/kite-setup/)** | [Kite Connect setup](docs/kite-setup/KITE_CONNECT_SETUP.md): developer account, app, API key & secret, the **"is Kite up?" health check**, static IP, DDPI, going live |
+| 🛠️ **[docs/runbook/](docs/runbook/)** | [Runbook](docs/runbook/RUNBOOK.md): daily routine, dashboard guide, config reference, commands, troubleshooting, emergency stop |
+| 🤖 **[docs/prompt/](docs/prompt/)** | [Shareable AI prompts](docs/prompt/PROMPT.md): have an AI assistant set this up for you, or rebuild it from a spec |
 
-> ⚠️ This is educational software, not investment advice. Read the [test-run results](#test-run-results) and [known limitations](#known-limitations) before using real money.
-
-## Start here
-
-| You are… | Read |
-|---|---|
-| New to all this | **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)**: install and run in paper mode, step by step |
-| Ready to connect Zerodha | **[docs/ZERODHA_SETUP.md](docs/ZERODHA_SETUP.md)**: developer app, API keys, static IP, DDPI, going live |
-| Running it day to day | **[RUNBOOK.md](RUNBOOK.md)**: daily routine, config, commands, troubleshooting, emergency stop |
-| Using an AI assistant | **[PROMPT.md](PROMPT.md)**: copy-paste prompts that set it up, or rebuild it from a spec |
-
-## Quick start (if you've done this before)
+## Quick start
 
 ```bash
 git clone <repo-url> kite-sma-algo && cd kite-sma-algo
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-cp config.example.json config.json          # edit capital / protected_symbols
-.venv/bin/python -W ignore -m engine.cli backtest 3
-.venv/bin/python -W ignore -m engine.cli scan --force
-./scripts/install_mac.sh                    # scheduler + dashboard + Mac app
+cp config.example.json config.json
+.venv/bin/python -W ignore -m engine.cli backtest 3      # historical test run
+.venv/bin/python -W ignore -m engine.cli scan --force    # one paper scan
+./scripts/install_mac.sh                                 # scheduler + dashboard + Mac app
+.venv/bin/python -W ignore -m engine.cli kite-check      # is Kite up and connected?
 open http://localhost:5006
 ```
-
-## How it works
-
-```
-            launchd (Mon–Fri 09:10 IST)                     launchd (always on)
-                     │                                              │
-                     ▼                                              ▼
- ┌─────────────── Python engine ───────────────┐      ┌──── Node.js dashboard :5006 ────┐
- │ universe.py  NSE index constituents          │      │ server.js   REST API + static UI │
- │ data.py      Kite Connect  ─or─  Yahoo       │      │ public/     Overview, Positions, │
- │ strategy.py  SMA cross, 9 checks, 52w exit   │◀────▶│             Signals, Orders,     │
- │ broker.py    Paper | Kite (CNC) + guards     │ SQLite│             Weekly reports,     │
- │ runner.py    scan cycle + all-day loop       │algo.db│             Test run, Setup     │
- │ report.py    weekly HTML/JSON report         │      │ Kite login → /api/kite/callback  │
- │ backtest.py  historical replay, same rules   │      └──────────────────────────────────┘
- └──────────────────────────────────────────────┘
-```
-
-### The 9 verification checks (all must pass before a BUY)
-
-1. **history**: at least 260 completed daily sessions
-2. **data_fresh**: the last completed candle is no more than 4 days old
-3. **crossover_confirmed**: SMA6 crossed above SMA30 on a closed candle in the last 1 session, and has stayed above it
-4. **sma_recompute_match**: SMAs computed with pandas and numpy agree
-5. **sma_spread**: SMA6 is at least 0.10% above SMA30, which filters out hairline whipsaws
-6. **close_above_slow**: the last close is above SMA30
-7. **ltp_above_slow**: the live price is still above SMA30
-8. **liquidity**: average 20-day turnover is at least ₹1 Cr
-9. **headroom_to_52w_high**: price is at most 97% of the 52-week high
-
-Every signal and every check result is shown in the dashboard's **Signals** tab.
-
-### Safety layers
-
-- **Paper by default.** Live needs both `"mode": "live"` in `config.json` **and** `KITE_LIVE_CONFIRM=I_ACCEPT_LIVE_TRADING_RISK` in `.env`.
-- **Protected holdings.** These are removed from the universe **and** refused at the order layer, for BUY and SELL.
-- **The algo only sells what it bought.** Positions are tracked in its own database.
-- **Guards:** a Pause kill switch, max 10 orders/day, a per-order value cap, limit orders only, and unfilled orders cancelled after 60 s.
-
-## Project layout
-
-```
-config.example.json    template settings (copy to config.json, which is git-ignored)
-.env.example           Kite API key/secret + live confirmation (copy to .env, git-ignored)
-engine/                Python engine (cli.py is the entry point)
-dashboard/             Node.js dashboard (server.js + public/)
-scripts/               install_mac.sh / uninstall_mac.sh (launchd + .app)
-docs/                  GETTING_STARTED.md, ZERODHA_SETUP.md
-data/, logs/           created at runtime (git-ignored)
-```
-
-## Test-run results
-
-**Historical replay** of the same rules on ~495 NSE stocks, Dec 2024 → Dec 2026, charges included:
-
-| Metric | Value |
-|---|---|
-| Start → end equity | ₹50,000 → ₹42,895 |
-| Return | **−14.2%** |
-| Max drawdown | −24.5% |
-| Closed trades | 5 (all profitable) |
-| Average holding period | 327 days |
-| Still open at the end | 5 positions, all below entry, none back at their 52-week high |
-
-**What this means:** the exits that happened were profitable, but they took close to a year. Positions that fell after entry were never sold, because the rules have no stop-loss, and they tied up most of the capital. Re-run `engine.cli backtest 3` yourself; results depend on the period tested.
-
-## Known limitations
-
-- **No stop-loss in the stated rules.** An optional `execution.stop_loss_pct` exists, off (`null`) by default.
-- **Kite doesn't host retail algos.** The engine runs on your Mac, so the Mac must be on, awake and online during market hours.
-- **The Kite login expires daily (~6 AM IST).** Live mode needs one dashboard login each trading morning.
-- **Selling from demat without TPIN needs DDPI** to be active on your account.
-- **Zerodha may require a registered static IP for API orders** (SEBI retail-algo framework).
-- **Yahoo candles are ~15 min delayed.** They're used in paper mode, or when your Kite plan has no historical data.
-- **NSE holidays** come from `data/holidays.json`. Update the list every January.
-
-## License & disclaimer
-
-This is provided as-is for educational purposes. It isn't investment advice, and simulated results don't guarantee future returns. You are solely responsible for orders placed from your account and for complying with SEBI and Zerodha rules.
