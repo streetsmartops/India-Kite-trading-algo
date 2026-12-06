@@ -1,0 +1,64 @@
+# Changelog
+
+Every change to this repository is listed here, newest first.
+
+## How versions work
+
+Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)):
+
+| Part | Goes up when… | Example |
+|---|---|---|
+| **MAJOR** | A change could break an existing setup, e.g. a renamed setting with no fallback | 1.x.x → 2.0.0 |
+| **MINOR** | A new feature or behaviour change that keeps existing setups working | 1.3.x → 1.4.0 |
+| **PATCH** | Docs, fixes or small tweaks | 1.4.0 → 1.4.1 |
+
+- The current version is in the [`VERSION`](../../VERSION) file at the repo root, and is shown in the dashboard header.
+- Each release has a git tag (`v1.4.0`, …). See the repo's **Tags** page, or run `git tag`.
+- **To release a change:** run `./scripts/release.sh patch|minor|major "One-line summary"`. It bumps `VERSION`, adds a dated entry at the top of this file, commits, and tags. Then fill in the details and `git push --follow-tags`.
+
+---
+
+## [1.4.0] - 2026-12-06
+### Added
+- **Beginner 9 AM guide:** [`docs/daily/DAILY_9AM_GUIDE.md`](../daily/DAILY_9AM_GUIDE.md). What to do each market morning, whether a login is needed (paper: no; live: yes, once a day), FAQs and fixes.
+- **Versioning:** `VERSION` file, this changelog, git tags for every release, and `scripts/release.sh` for future releases.
+- The dashboard header shows the running version.
+
+## [1.3.1] - 2026-12-06
+### Docs
+- The daily 9 AM checklist and the "Do I need to log in every day?" answer were added to the README, the Runbook (section 2), Getting Started and the Kite setup guide.
+
+## [1.3.0] - 2026-12-06
+### Changed
+- **Settings renamed for clarity:** `config.example.json` → **`settings.template.json`** (shared template with built-in `_help` notes), and `config.json` → **`settings.json`** (your private, git-ignored copy; protected holdings live here).
+- Backwards compatible: `config.json` is still read if `settings.json` doesn't exist, and the installer renames it automatically.
+### Added
+- `engine.cli settings`: validates `settings.json`, points to the exact line of a JSON mistake, and lists protected holdings.
+- A settings section in the README, a full settings reference in Runbook section 5, and editing tips in Getting Started.
+
+## [1.2.0] - 2026-12-06
+### Added
+- **Trading view** dashboard tab: a per-stock chart with close, SMA 6, SMA 30, the 52-week-high sell line, bullish-crossover markers and the algo's buy/sell markers, plus the 9 checks at signal time and on the latest candle.
+- **Kite health check:** `engine.cli kite-check` and the dashboard **Test Kite** button. A read-only check that Kite is reachable, credentials are set, today's login is valid, and profile, funds, quotes, historical data and holdings work, plus your public IP and trading mode.
+### Changed
+- Kite Connect setup guide rewritten: developer account, app creation, API key/secret, health check, static IP, DDPI, going live.
+- Documentation reorganized into `docs/readme/`, `docs/kite-setup/`, `docs/runbook/` and `docs/prompt/`. The root README is now a landing page.
+
+## [1.1.0] - 2026-12-06
+### Added
+- **Protected holdings** (`protected_symbols`): removed from the universe and blocked at the order layer for BUY and SELL, in paper and live mode.
+- Beginner guide (`GETTING_STARTED.md`), Zerodha setup guide, and shareable AI prompts (`PROMPT.md`).
+### Changed
+- The universe is now the NSE lists directly: Nifty 100, Nifty Midcap 150, Nifty Smallcap 250.
+- Personal settings are no longer committed; a template is shipped instead.
+
+## [1.0.0] - 2026-12-05
+### Added
+- First release. A Python engine with:
+  - 6/30 SMA crossover entries on completed daily candles, with 9 verification checks
+  - 52-week-high exits
+  - a paper broker and a Kite Connect broker (CNC limit orders)
+  - safety guards and a SQLite state store
+- Node.js dashboard (no npm dependencies): Overview, Positions, Signals, Orders, Weekly reports, Test run, Setup.
+- Weekly HTML/JSON reports, a 3-year daily-bar backtest, and a macOS launchd scheduler (weekdays 09:10 IST) with a Mac app.
+- README and Runbook.

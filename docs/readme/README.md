@@ -22,6 +22,8 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on
 | New to all this | **[docs/readme/GETTING_STARTED.md](GETTING_STARTED.md)**: install and run in paper mode, step by step |
 | Ready to connect Zerodha | **[docs/kite-setup/KITE_CONNECT_SETUP.md](../kite-setup/KITE_CONNECT_SETUP.md)**: developer account, app, API key & secret, health check, static IP, DDPI, going live |
 | Running it day to day | **[docs/runbook/RUNBOOK.md](../runbook/RUNBOOK.md)**: daily routine, config, commands, troubleshooting, emergency stop |
+| Wondering what to do each morning | **[docs/daily/DAILY_9AM_GUIDE.md](../daily/DAILY_9AM_GUIDE.md)**: the 9 AM routine for beginners |
+| Checking what changed | **[docs/changelog/CHANGELOG.md](../changelog/CHANGELOG.md)** |
 | Using an AI assistant | **[docs/prompt/PROMPT.md](../prompt/PROMPT.md)**: copy-paste prompts that set it up, or rebuild it from a spec |
 
 ## Quick start (if you've done this before)

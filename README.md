@@ -1,5 +1,7 @@
 # India Kite Trading Algo — SMA 6/30 Crossover
 
+**Version:** see [`VERSION`](VERSION) · [Changelog](docs/changelog/CHANGELOG.md)
+
 An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on weekdays during Indian market hours. It comes with a local dashboard, a Trading view, weekly reports and a historical test run.
 
 - **Buy:** the 6-day SMA crosses above the 30-day SMA on a completed daily candle, and the signal passes 9 verification checks.
@@ -17,6 +19,8 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on
 | 📘 **[docs/readme/](docs/readme/)** | [Project overview](docs/readme/README.md): strategy, the 9 checks, safety layers, test results, limitations. Also the [beginner guide](docs/readme/GETTING_STARTED.md), which covers install to first paper scan |
 | 🔑 **[docs/kite-setup/](docs/kite-setup/)** | [Kite Connect setup](docs/kite-setup/KITE_CONNECT_SETUP.md): developer account, app, API key & secret, the **"is Kite up?" health check**, static IP, DDPI, going live |
 | 🛠️ **[docs/runbook/](docs/runbook/)** | [Runbook](docs/runbook/RUNBOOK.md): daily routine, dashboard guide, config reference, commands, troubleshooting, emergency stop |
+| ☀️ **[docs/daily/](docs/daily/)** | [What to do at 9 AM](docs/daily/DAILY_9AM_GUIDE.md): beginner's morning routine. Paper mode needs nothing; live mode needs one Kite login per market day |
+| 📝 **[docs/changelog/](docs/changelog/)** | [Changelog](docs/changelog/CHANGELOG.md): every version and what changed (current version in [`VERSION`](VERSION)) |
 | 🤖 **[docs/prompt/](docs/prompt/)** | [Shareable AI prompts](docs/prompt/PROMPT.md): have an AI assistant set this up for you, or rebuild it from a spec |
 
 ## What do I need to do every day?
@@ -26,7 +30,7 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on
 | **Paper** (default) | **Nothing.** No login needed; it runs by itself |
 | **Live** (real orders) | **Log in to Kite once, before 09:15 IST**: dashboard → **Log in to Kite** → **Test Kite**. Zerodha's login expires daily around 6 AM and must be done by you (password + TOTP). If you skip it, the algo places **no** buys or sells that day |
 
-Keep the Mac on, plugged in and awake 09:15–15:30. Full checklist: [Runbook → Daily operation](docs/runbook/RUNBOOK.md#2-daily-operation-what-to-do-at-9-am-on-market-days).
+Keep the Mac on, plugged in and awake 09:15–15:30. Beginner guide: **[What to do at 9 AM](docs/daily/DAILY_9AM_GUIDE.md)**.
 
 ## Your settings file
 

@@ -33,6 +33,8 @@ The plist files are in `~/Library/LaunchAgents/`.
 
 ## 2. Daily operation: what to do at 9 AM on market days
 
+> 👶 New to this? Read the step-by-step **[What to do at 9 AM](../daily/DAILY_9AM_GUIDE.md)** guide first.
+
 ### Do I need to log in every day?
 
 | Your mode (in `settings.json`) | Daily Kite login needed? | Why |
@@ -250,7 +252,14 @@ PY login-url             # print Kite login URL
 2. To stop the engine completely: `launchctl bootout gui/$(id -u)/com.kitesmaalgo.india.engine`
 3. Open positions stay in your Kite holdings. Exit them manually in Kite if needed, and they'll stop being tracked once sold.
 
-## 10. Uninstall
+## 10. Versions and releases
+
+- Current version: the `VERSION` file at the repo root, also shown in the dashboard header.
+- What changed in each version: [docs/changelog/CHANGELOG.md](../changelog/CHANGELOG.md).
+- Releasing a change: `./scripts/release.sh patch|minor|major "summary"`, then `git push --follow-tags`.
+- Updating your install to the latest version: `git pull`, then `./scripts/install_mac.sh`. Your `settings.json`, `.env` and `data/` are kept.
+
+## 11. Uninstall
 
 ```bash
 ./scripts/uninstall_mac.sh     # removes launchd jobs + the .app; keeps data/

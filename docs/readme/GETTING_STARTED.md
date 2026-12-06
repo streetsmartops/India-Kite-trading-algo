@@ -142,7 +142,7 @@ The algo only runs while the Mac is **on, awake and connected**, 09:15–15:30 I
 ## 11. Do I have to do anything every day?
 
 - **Paper mode (what you have now): no.** It runs by itself every market day. No login is needed.
-- **Live mode (later): yes, one Kite login every market day before 09:15 IST.** Open the dashboard and click **Log in to Kite**, then **Test Kite**. Zerodha's login expires each morning and must be done by you. Without it, the algo makes no trades that day. See [Runbook → Daily operation](../runbook/RUNBOOK.md#2-daily-operation-what-to-do-at-9-am-on-market-days).
+- **Live mode (later): yes, one Kite login every market day before 09:15 IST.** Open the dashboard and click **Log in to Kite**, then **Test Kite**. Zerodha's login expires each morning and must be done by you. Without it, the algo makes no trades that day. Step-by-step: **[What to do at 9 AM](../daily/DAILY_9AM_GUIDE.md)**.
 
 ## 12. Next steps
 

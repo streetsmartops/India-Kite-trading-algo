@@ -1,0 +1,126 @@
+# What to do at 9 AM on market days (beginner guide)
+
+This page answers one question: **"What do I have to do each morning so the algo can trade?"**
+No technical knowledge is needed.
+
+---
+
+## Step 0: Which mode am I in?
+
+Open the dashboard (double-click **Kite SMA Algo India**, or go to http://localhost:5006) and look at the first badge at the top:
+
+| Badge says | Your mode | Go to |
+|---|---|---|
+| 🟡 **PAPER trading** | Practice mode, pretend money | [Paper mode](#paper-mode-nothing-to-do) |
+| 🔴 **LIVE — real orders** | Real money | [Live mode](#live-mode-the-9-am-routine) |
+| 🔴 **LIVE (monitor only)** | Live mode, but **not logged in today** | [Live mode](#live-mode-the-9-am-routine) (log in now) |
+
+---
+
+## Paper mode: nothing to do
+
+✅ **No login. No clicks. Nothing.**
+
+The algo starts by itself at 09:10 on every market day and practises with pretend money. Open the dashboard whenever you're curious.
+
+The only thing it needs is **your Mac switched on and awake** between 09:15 and 15:30.
+
+---
+
+## Live mode: the 9 AM routine
+
+Real-money trading **is automatic**, but Zerodha requires **you** to log in **once every market day**. Your Kite login expires every morning at about 6 AM, and only you can log in again, with your password and TOTP.
+
+**It takes about 2 minutes. Do it any time between 06:00 and 09:15.**
+
+### ☐ 1. Wake up the Mac
+
+- Switch it on, plug in the charger, open the lid, and check that Wi-Fi works.
+- Keep it this way until 15:30. **If the Mac sleeps, the algo stops.**
+
+### ☐ 2. Open the dashboard
+
+Double-click **Kite SMA Algo India** (in your home folder → *Applications*), or open **http://localhost:5006** in your browser.
+
+### ☐ 3. Click "Log in to Kite"
+
+The button is at the top right.
+
+- If you **don't see** the button, you're already logged in for today. Skip to step 5.
+
+### ☐ 4. Log in on the Zerodha page
+
+1. Enter your **Kite user ID** and **password**.
+2. Enter the **6-digit TOTP** from your authenticator app.
+3. You're sent back to the dashboard and see **"✓ Logged in to Kite for today"**.
+
+### ☐ 5. Click "Test Kite"
+
+Wait a few seconds. You should see:
+
+> **Kite is UP and the algo is connected ✅**
+
+If you see ❌ marks, read the "What to do" column next to each one, or see [Problems](#problems) below.
+
+### ☐ 6. Check the badges
+
+| Badge | Should say |
+|---|---|
+| Mode | **LIVE — real orders** |
+| Kite | **Kite connected** + your user ID |
+| Market | **Market open** (from 09:15) |
+| Pause | **No** red **PAUSED** badge |
+
+### ☐ 7. Leave it running ✅
+
+That's it. The algo now:
+- checks your algo positions every 5 minutes and **sells** any that reach their 52-week high
+- looks for new 6/30 SMA crossovers that pass all 9 checks and **buys** them (09:20–15:15)
+- stops by itself at 15:30
+
+You can close the dashboard window. The algo keeps running in the background.
+
+---
+
+## Questions beginners ask
+
+**Can I skip the login and still have it trade?**
+No. Without today's login the algo is **monitor-only**: no buys and **no sells**, not even at the 52-week high. A macOS notification reminds you.
+
+**Can the login be automated?**
+No. Zerodha requires you to log in yourself, and the algo never stores your password or TOTP. One login covers the whole day.
+
+**I logged in late, at 11:30. Is that a problem?**
+No. The algo starts trading at the next 5-minute scan.
+
+**What about weekends and holidays?**
+Do nothing. The algo knows the NSE holiday list and stays idle.
+
+**I'm travelling and can't log in.**
+The algo simply won't trade that day. Your existing shares stay safe in your demat account.
+
+**How do I stop it immediately?**
+Click **Pause** on the dashboard. No new orders are placed. Click **Resume** to continue.
+
+**Will it ever sell my protected stocks?**
+No. Anything listed in `protected_symbols` in `settings.json` is never bought or sold.
+
+---
+
+## Problems
+
+| You see | Do this |
+|---|---|
+| Dashboard won't open | Restart the Mac, then double-click **Kite SMA Algo India** again |
+| "⚠ Kite login failed" | Try **Log in to Kite** again. If it keeps failing, see [Kite setup → Troubleshooting](../kite-setup/KITE_CONNECT_SETUP.md#part-9-troubleshooting) |
+| Test Kite: ❌ `access_token` | You're not logged in today. Do steps 3–4 |
+| Test Kite: ❌ `kite_api_reachable` | Check your internet. Kite may be down; try again in 5 minutes |
+| Badge says **LIVE (monitor only)** | You haven't logged in today, or live mode isn't fully switched on ([Kite setup → Part 7](../kite-setup/KITE_CONNECT_SETUP.md#part-7-switch-to-live-only-when-ready)) |
+| Red **PAUSED** badge | Someone clicked Pause. Click **Resume** if you want trading to continue |
+
+---
+
+## Printable one-line version
+
+> **Market day, before 09:15:** Mac on → open dashboard → **Log in to Kite** (password + TOTP) → **Test Kite** shows ✅ → leave the Mac running.
+> **Paper mode or holiday:** do nothing.

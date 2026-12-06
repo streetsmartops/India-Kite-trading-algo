@@ -71,6 +71,7 @@ function posTable(pos, full) {
 async function loadState() {
   S = await get('/api/state');
   const k = S.kpi, m = S.meta, mk = S.market;
+  if (S.version) $('#ver').textContent = 'v' + S.version;
   const mode = (m.mode || S.config.mode || 'paper').toUpperCase();
   $('#badges').innerHTML = [
     `<span class="badge"><span class="dot ${mode === 'LIVE' ? 'r' : 'y'}"></span>${mode === 'LIVE' ? 'LIVE — real orders' : mode === 'LIVE-MONITOR' ? 'LIVE (monitor only)' : 'PAPER trading'}</span>`,

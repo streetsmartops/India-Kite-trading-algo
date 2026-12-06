@@ -76,8 +76,10 @@ function state() {
   const realized = q("SELECT COALESCE(SUM(pnl),0) v FROM orders WHERE side='SELL' AND status='COMPLETE'")[0]?.v || 0;
   const sells = q("SELECT pnl FROM orders WHERE side='SELL' AND status='COMPLETE'");
   const start = Number(m.starting_capital || c.starting_capital);
+  let version = '';
+  try { version = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim(); } catch {}
   return {
-    config: c, meta: m, market: marketStatus(), kite: { ...tokenStatus(), apiKeyConfigured: envHasKey() },
+    version, config: c, meta: m, market: marketStatus(), kite: { ...tokenStatus(), apiKeyConfigured: envHasKey() },
     paused: fs.existsSync(path.join(DATA, 'PAUSED')), busy: running,
     kpi: { start, cash, invested, marketValue: mv, equity: cash + mv, unrealized: mv - invested, realized,
            returnPct: ((cash + mv) / start - 1) * 100, openPositions: pos.length,
