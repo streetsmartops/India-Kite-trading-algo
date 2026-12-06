@@ -5,7 +5,12 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LA="$HOME/Library/LaunchAgents"; mkdir -p "$LA" "$ROOT/logs"
 NODE="$(command -v node)"
-[ -f "$ROOT/config.json" ] || cp "$ROOT/config.example.json" "$ROOT/config.json"
+# Settings: migrate the old name, or create settings.json from the template on first install
+if [ ! -f "$ROOT/settings.json" ]; then
+  if [ -f "$ROOT/config.json" ]; then mv "$ROOT/config.json" "$ROOT/settings.json"; echo "Renamed config.json -> settings.json"
+  else cp "$ROOT/settings.template.json" "$ROOT/settings.json"; echo "Created settings.json from settings.template.json"; fi
+  chmod 600 "$ROOT/settings.json"
+fi
 PFX=com.kitesmaalgo.india
 
 cat > "$LA/$PFX.engine.plist" <<PL

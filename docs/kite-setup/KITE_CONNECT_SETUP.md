@@ -265,11 +265,11 @@ After it finishes, the dashboard badge should read **Data: kite**, or **yahoo** 
 
 Run the algo in paper mode with Kite connected for at least a few weeks, and read the weekly reports first.
 
-1. **Protect core holdings.** In `config.json`, list any shares the algo must never buy or sell:
+1. **Protect core holdings.** In `settings.json`, list any shares the algo must never buy or sell:
    ```json
    "protected_symbols": ["SYMBOL1", "SYMBOL2"]
    ```
-2. **Switch 1:** in `config.json`, set `"mode": "live"`.
+2. **Switch 1:** in `settings.json`, set `"mode": "live"`.
 3. **Switch 2:** in `.env`, set `KITE_LIVE_CONFIRM=I_ACCEPT_LIVE_TRADING_RISK`, typed exactly like that.
 4. **Optional:** start live P&L from zero with `mv data/algo.db data/algo.paper.db`.
 5. Run `kite-check` again. `trading_mode` should say **LIVE — real orders enabled**.

@@ -1,7 +1,7 @@
 """Universe: NSE index constituents, downloaded from niftyindices.com (refreshed weekly).
 
 Default lists:  NIFTY100 (includes all Nifty 50 stocks), NIFTY_MIDCAP150, NIFTY_SMALLCAP250.
-Add or remove names in config.json -> universe.indices. Any symbol in config.json ->
+Add or remove names in settings.json -> universe.indices. Any symbol in settings.json ->
 protected_symbols is removed from the universe (never bought, never sold).
 """
 import csv

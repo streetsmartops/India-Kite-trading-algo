@@ -13,7 +13,11 @@ const PY = path.join(ROOT, '.venv', 'bin', 'python');
 const PORT = Number(process.env.PORT || 5006);
 const PUB = path.join(__dirname, 'public');
 
-const cfg = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
+// settings.json = your private settings; config.json = legacy name; template as last resort
+const cfg = () => {
+  const f = ['settings.json', 'config.json', 'settings.template.json'].map(n => path.join(ROOT, n)).find(fs.existsSync);
+  return JSON.parse(fs.readFileSync(f, 'utf8'));
+};
 function q(sql, ...args) {
   if (!fs.existsSync(DB)) return [];
   const db = new DatabaseSync(DB);

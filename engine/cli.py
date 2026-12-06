@@ -10,6 +10,7 @@
   pause | resume     kill switch for new orders
   status             print state as JSON
   chart SYMBOL       JSON chart data for the Trading view
+  settings           check settings.json for mistakes and show what the algo will use
   kite-check [--json] verify Kite Connect setup and that Kite is up (read-only)
 """
 import json
@@ -19,9 +20,48 @@ from . import store
 from .config import load_config, KILL_SWITCH, live_enabled
 
 
+def settings_check():
+    """Friendly validation of settings.json for beginners."""
+    from .config import settings_path, SETTINGS_FILE, SETTINGS_TEMPLATE
+    p = settings_path()
+    print(f"Settings file in use: {p.name}")
+    if p == SETTINGS_TEMPLATE:
+        print("⚠️  You have no settings.json yet - using the template. Create yours with:\n   cp settings.template.json settings.json")
+    try:
+        cfg = json.loads(p.read_text())
+    except json.JSONDecodeError as e:
+        line = p.read_text().splitlines()[e.lineno - 1] if e.lineno else ""
+        print(f"❌ {p.name} is not valid JSON: {e.msg} at line {e.lineno}, column {e.colno}\n   >> {line.strip()}")
+        print("   Common causes: a missing comma between lines, a comma after the last item, or missing \"quotes\".")
+        return 1
+    tpl = json.loads(SETTINGS_TEMPLATE.read_text())
+    problems = []
+    for k, v in tpl.items():
+        if k.startswith("_"):
+            continue
+        if k not in cfg:
+            problems.append(f"missing setting \"{k}\" (template value: {json.dumps(v)})")
+        elif isinstance(v, dict):
+            problems += [f"missing setting \"{k}.{kk}\"" for kk in v if not kk.startswith("_") and kk not in cfg[k]]
+    if cfg.get("mode") not in ("paper", "live"):
+        problems.append('mode must be "paper" or "live"')
+    prot = cfg.get("protected_symbols", [])
+    if not isinstance(prot, list) or not all(isinstance(x, str) for x in prot):
+        problems.append('protected_symbols must look like ["TCS", "INFY"]')
+    for x in problems:
+        print("❌", x)
+    print(f"✅ mode: {cfg.get('mode')}" + ("  (real orders also need KITE_LIVE_CONFIRM in .env)" if cfg.get("mode") == "live" else "  (no real orders)"))
+    print(f"✅ protected (never bought or sold): {', '.join(prot) if prot else 'none'}")
+    print(f"✅ capital ₹{cfg.get('starting_capital'):,} · up to {cfg.get('max_positions')} positions · {cfg.get('per_position_pct')}% each")
+    print("RESULT:", "settings look good ✅" if not problems else "fix the ❌ items above")
+    return 0 if not problems else 1
+
+
 def main(argv=None):
     a = argv or sys.argv[1:]
     cmd = a[0] if a else "status"
+    if cmd == "settings":
+        sys.exit(settings_check())
     cfg = load_config()
     store.init(cfg["starting_capital"])
     if cmd == "scan":

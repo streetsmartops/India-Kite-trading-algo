@@ -26,10 +26,21 @@ def load_env():
                 os.environ.setdefault(k.strip(), v.strip())
 
 
+SETTINGS_FILE = ROOT / "settings.json"            # your private settings (git-ignored)
+SETTINGS_TEMPLATE = ROOT / "settings.template.json"  # shared template with help notes
+
+
+def settings_path():
+    """settings.json if you created it; legacy config.json; otherwise the template."""
+    for p in (SETTINGS_FILE, ROOT / "config.json", SETTINGS_TEMPLATE):
+        if p.exists():
+            return p
+    raise FileNotFoundError("settings.json not found. Run: cp settings.template.json settings.json")
+
+
 def load_config(path=None):
     load_env()
-    p = Path(path) if path else (ROOT / "config.json" if (ROOT / "config.json").exists() else ROOT / "config.example.json")
-    cfg = json.loads(p.read_text())
+    cfg = json.loads((Path(path) if path else settings_path()).read_text())
     cfg.setdefault("protected_symbols", [])
     return cfg
 
@@ -45,5 +56,5 @@ class ProtectedSymbolError(RuntimeError):
 
 
 def live_enabled(cfg):
-    """Live orders only when BOTH config mode == live AND the env confirm phrase is set."""
+    """Live orders only when BOTH settings.json mode == live AND the env confirm phrase is set."""
     return cfg.get("mode") == "live" and os.environ.get("KITE_LIVE_CONFIRM") == LIVE_CONFIRM_PHRASE

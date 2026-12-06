@@ -29,7 +29,7 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on
 ```bash
 git clone <repo-url> kite-sma-algo && cd kite-sma-algo
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-cp config.example.json config.json          # edit capital / protected_symbols
+cp settings.template.json settings.json     # your private settings: capital, protected holdings
 .venv/bin/python -W ignore -m engine.cli backtest 3
 .venv/bin/python -W ignore -m engine.cli scan --force
 ./scripts/install_mac.sh                    # scheduler + dashboard + Mac app
@@ -69,15 +69,36 @@ Every signal and every check result is shown in the dashboard's **Signals** tab.
 
 ### Safety layers
 
-- **Paper by default.** Live needs both `"mode": "live"` in `config.json` **and** `KITE_LIVE_CONFIRM=I_ACCEPT_LIVE_TRADING_RISK` in `.env`.
+- **Paper by default.** Live needs both `"mode": "live"` in `settings.json` **and** `KITE_LIVE_CONFIRM=I_ACCEPT_LIVE_TRADING_RISK` in `.env`.
 - **Protected holdings.** These are removed from the universe **and** refused at the order layer, for BUY and SELL.
 - **The algo only sells what it bought.** Positions are tracked in its own database.
 - **Guards:** a Pause kill switch, max 10 orders/day, a per-order value cap, limit orders only, and unfilled orders cancelled after 60 s.
 
+## Settings: where to change things
+
+All of the algo's settings live in **one file in the project folder: `settings.json`**.
+
+| File | Purpose |
+|---|---|
+| `settings.template.json` | The template that ships on GitHub. Safe defaults, help notes, and no protected holdings. Don't edit it |
+| **`settings.json`** | **Your copy**, which the algo reads. Created by the installer, private, and never uploaded. Edit this one |
+| `.env` | Only your Kite API key, secret and the live confirmation. Never settings |
+
+**Protecting stocks you already own:** add them to `protected_symbols` in `settings.json`, e.g. `"protected_symbols": ["TCS", "HDFCBANK"]`. They're removed from the stocks the algo scans and blocked from every buy and sell.
+
+Check your edits for mistakes with:
+
+```bash
+.venv/bin/python -W ignore -m engine.cli settings
+```
+
+Every setting is explained in **[Runbook → Settings](../runbook/RUNBOOK.md#5-settings-settingsjson)**.
+
 ## Project layout
 
 ```
-config.example.json    template settings (copy to config.json, which is git-ignored)
+settings.template.json shared settings template with help notes (on GitHub; don't edit)
+settings.json          YOUR settings: mode, capital, protected holdings (created by the installer; private, git-ignored)
 .env.example           Kite API key/secret + live confirmation (copy to .env, git-ignored)
 engine/                Python engine (cli.py is the entry point)
 dashboard/             Node.js dashboard (server.js + public/)

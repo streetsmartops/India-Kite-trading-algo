@@ -29,7 +29,7 @@ DO THIS, IN ORDER, confirming each step worked before moving on:
    with Homebrew, telling me what you are installing.
 2. Clone the repository into the install folder.
 3. Create a Python virtual environment in .venv and install requirements.txt.
-4. Copy config.example.json to config.json and apply MY SETTINGS. Keep "mode": "paper".
+4. Copy settings.template.json to settings.json and apply MY SETTINGS. Keep "mode": "paper".
    Put my protected holdings in "protected_symbols".
 5. Run the historical test:  .venv/bin/python -W ignore -m engine.cli backtest 3
    Then summarize the result in plain words: return, worst drawdown, number of trades,
@@ -122,7 +122,7 @@ DELIVERABLES
 - docs/readme/ (README + beginner GETTING_STARTED), docs/runbook/RUNBOOK.md (daily operation,
   go-live, config reference, troubleshooting, emergency stop), docs/kite-setup/ (developer
   account, app, API key/secret, read-only `kite-check` health check), docs/prompt/PROMPT.md.
-- .gitignore that excludes .env, data/, logs/, .venv/, config.json (ship config.example.json).
+- .gitignore that excludes .env, data/, logs/, .venv/, settings.json (ship settings.template.json).
 
 RULES FOR YOU: never place real orders, never enable live mode, never ask me to paste secrets
 into chat, and give no personalized investment advice.

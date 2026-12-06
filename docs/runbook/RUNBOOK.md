@@ -16,7 +16,7 @@ cd ~/kite-sma-algo        # or wherever you cloned the project
 | Step | Command / action |
 |---|---|
 | Python env | `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` |
-| Settings | `cp config.example.json config.json`, then edit capital and `protected_symbols` |
+| Settings | Created automatically by the installer as `settings.json`. Edit capital and `protected_symbols` there (see [section 5](#5-settings-settingsjson)) |
 | Node | Node ≥ 22.5 is required (for built-in `node:sqlite`). Check with `node --version` |
 | Install services | `./scripts/install_mac.sh` |
 | Verify | `launchctl list \| grep kitesmaalgo.india` shows `…india.dashboard` (with a PID) and `…india.engine` |
@@ -85,7 +85,7 @@ Buttons:
 5. **Fund the account:** keep at least ₹50,000 of free cash for the algo. It only ever sells shares it bought itself, which it tracks in `data/algo.db`.
 6. **Protect core holdings:** list them in `protected_symbols`.
 7. **Flip both switches:**
-   - `config.json` → `"mode": "live"`
+   - `settings.json` → `"mode": "live"`
    - `.env` → `KITE_LIVE_CONFIRM=I_ACCEPT_LIVE_TRADING_RISK`
 8. **Reset paper state (optional)** so live P&L starts clean: `mv data/algo.db data/algo.paper.db`
 9. **Log in** from the dashboard and confirm the **LIVE — real orders** badge.
@@ -97,28 +97,92 @@ To go back to paper: set `"mode": "paper"`, or clear `KITE_LIVE_CONFIRM`. Either
 - If an order isn't filled within 60 s, it's cancelled and logged as `REJECTED` with the reason.
 - Guards: `max_orders_per_day` (10) and `max_order_value` (₹15,000).
 
-## 5. Configuration (`config.json`)
+## 5. Settings (`settings.json`)
 
-| Key | Default | Meaning |
+### 5.1 The two settings files
+
+| File | On GitHub? | What it is | Should you edit it? |
+|---|---|---|---|
+| **`settings.template.json`** | ✅ Yes | The shared **template**, with safe defaults and built-in help notes. `protected_symbols` is empty (`[]`) | ❌ No. Leave it as the reference copy |
+| **`settings.json`** | ❌ No (git-ignored, private) | **Your** settings. The algo reads this file. **Your protected holdings live here** | ✅ Yes. This is the only settings file you edit |
+
+- `settings.json` is created automatically from the template the first time you run `./scripts/install_mac.sh`. You can also create it yourself: `cp settings.template.json settings.json`.
+- Because `settings.json` is git-ignored, your holdings, capital and mode are **never uploaded** to GitHub.
+- Older installs used the name `config.json`. The installer renames it to `settings.json` automatically, and the algo still reads `config.json` if `settings.json` doesn't exist.
+- Your API key and secret do **not** go in this file. They go in `.env` ([Kite Connect setup](../kite-setup/KITE_CONNECT_SETUP.md)).
+
+### 5.2 How to edit it safely
+
+1. Open it in TextEdit:
+   ```bash
+   open -e settings.json
+   ```
+2. Change **only the values** (right of the `:`), never the names (left of the `:`).
+3. Entries whose names start with `_` (e.g. `"_help_mode"`) are help notes. The algo ignores them.
+4. Keep the JSON punctuation intact:
+   - text values in "double quotes": `"paper"`
+   - numbers without quotes: `50000`
+   - a comma at the end of every line except the last one inside `{ }` or `[ ]`
+   - lists in square brackets: `["TCS", "INFY"]`
+5. Save with **⌘ + S**.
+6. **Check for mistakes:**
+   ```bash
+   .venv/bin/python -W ignore -m engine.cli settings
+   ```
+   ✅ It ends with `RESULT: settings look good ✅`. If you broke the JSON, it prints the exact line and column and the usual cause, such as a missing comma.
+
+Changes apply at the next scan (within 5 minutes). Nothing needs restarting.
+
+### 5.3 Protected holdings (stocks the algo must never touch)
+
+If you already own shares that the algo must **never buy or sell**, list them in `settings.json`:
+
+```json
+"protected_symbols": ["NSE_SYMBOL_1", "NSE_SYMBOL_2", "NSE_SYMBOL_3"],
+```
+
+- Use the **NSE trading symbol exactly as Kite shows it**, in capitals, e.g. `"HDFCBANK"`, not "HDFC Bank".
+- Protection works in three layers:
+  1. the stock is removed from the list of stocks the algo scans
+  2. the algo never tries to sell it, even at its 52-week high
+  3. if anything still tried, the order is refused at the last step before it reaches Kite
+- It applies in **paper and live** mode.
+- To confirm, run `.venv/bin/python -W ignore -m engine.cli settings`. It prints `protected (never bought or sold): …`. The dashboard's **Setup & help** tab also lists them, and the **Trading view** marks them **PROTECTED**.
+- To remove protection, delete the symbol from the list, so that it reads `[]` if none are left.
+
+### 5.4 Every setting explained
+
+| Setting | Default | What it does |
 |---|---|---|
-| `mode` | `paper` | `paper` or `live` |
-| `protected_symbols` | `[]` | CORE holdings that are **never bought or sold**, in any mode. Removed from the universe and blocked at the order layer |
-| `starting_capital` | 50000 | Paper starting cash. Takes effect only when a new `algo.db` is created |
-| `max_positions` / `per_position_pct` | 5 / 20 | Slots and % of equity per slot |
-| `data_source` | `auto` | `auto` (Kite if logged in, else Yahoo), `kite`, or `yahoo` |
-| `strategy.fast_sma` / `slow_sma` | 6 / 30 | Crossover SMAs |
-| `strategy.high_lookback_days` | 252 | 52-week window in sessions |
-| `verification.*` | see file | Thresholds for the 9 checks |
-| `execution.entry_window_ist` | 09:20–15:15 | When new buys are allowed |
-| `execution.scan_interval_minutes` | 5 | Cycle frequency |
-| `execution.stop_loss_pct` | `null` | Optional stop-loss; `null` = off (as per the original rules) |
-| `universe.indices` | NIFTY100, NIFTY_MIDCAP150, NIFTY_SMALLCAP250 | NSE lists to merge (NIFTY50 also available) |
-
-Changes take effect at the next cycle. No restart is needed.
+| `mode` | `"paper"` | `"paper"` = pretend trades only. `"live"` = real orders, **and** needs `KITE_LIVE_CONFIRM` in `.env` |
+| `protected_symbols` | `[]` | Stocks that are never bought or sold (see 5.3) |
+| `starting_capital` | `50000` | Rupees the algo may use. In paper mode, it applies when a new `data/algo.db` is created |
+| `max_positions` | `5` | How many stocks it holds at once |
+| `per_position_pct` | `20` | % of total equity put into each new stock |
+| `data_source` | `"auto"` | `"auto"` = Kite when logged in, otherwise Yahoo. Or `"kite"` / `"yahoo"` |
+| `strategy.fast_sma` / `slow_sma` | `6` / `30` | The crossover pair: BUY when the fast SMA crosses above the slow SMA |
+| `strategy.high_lookback_days` | `252` | Sessions in "52 weeks", the SELL level |
+| `strategy.min_history_days` | `260` | Minimum price history needed (check 1) |
+| `verification.min_sma_spread_pct` | `0.1` | Fast SMA must be at least this % above the slow SMA (check 5) |
+| `verification.require_close_above_slow` | `true` | Last close must be above the slow SMA (check 6) |
+| `verification.require_ltp_above_slow` | `true` | Live price must be above the slow SMA (check 7) |
+| `verification.min_avg_turnover_cr` | `1.0` | Minimum 20-day average daily turnover, in ₹ crore (check 8) |
+| `verification.max_pct_of_52w_high` | `97.0` | Don't buy if price is already above this % of the 52-week high (check 9) |
+| `verification.max_crossover_age_sessions` | `1` | How many sessions old a crossover may be (check 3) |
+| `execution.product` | `"CNC"` | Delivery (hold overnight) |
+| `execution.limit_buffer_pct` | `0.5` | Limit price = last price ± this % |
+| `execution.entry_window_ist` | `["09:20", "15:15"]` | When new buys are allowed. Sells can happen all session |
+| `execution.scan_interval_minutes` | `5` | Minutes between scans |
+| `execution.max_orders_per_day` | `10` | Safety cap |
+| `execution.max_order_value` | `15000` | Safety cap per order, in ₹ |
+| `execution.stop_loss_pct` | `null` | `null` = off (the original rules). e.g. `15` sells after a 15% fall from entry |
+| `universe.indices` | `["NIFTY100", "NIFTY_MIDCAP150", "NIFTY_SMALLCAP250"]` | NSE lists to scan. `NIFTY50` is also available |
+| `universe.refresh_days` | `7` | How often the stock lists are re-downloaded |
 
 ## 6. Command reference
 
 ```bash
+PY settings              # check settings.json for mistakes, show protected holdings
 PY status                # mode, cash, positions, pause state (JSON)
 PY kite-check            # is Kite up and is the algo connected? (read-only)
 PY chart SYMBOL          # chart data used by the Trading view
@@ -154,6 +218,8 @@ PY login-url             # print Kite login URL
 | Orders `REJECTED` | Read the reason in the **Orders** tab. Common causes: insufficient funds, static IP not registered, price outside the circuit band |
 | "Kite permission/insufficient" in log | No historical-data entitlement. Candles fall back to Yahoo automatically |
 | Yahoo errors / 429 | Rate limited. The next cycle retries; the day's candles are cached in `data/cache/` |
+| `settings.json is not valid JSON` | Run `PY settings`. It shows the line with the mistake, usually a missing or extra comma |
+| A protected stock still appears | Check the spelling matches Kite's NSE symbol, then run `PY settings` |
 | Wrong cash/positions after testing | Stop services, `mv data/algo.db data/algo.old.db`, then run again to start fresh |
 
 ## 9. Emergency stop

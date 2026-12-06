@@ -167,8 +167,9 @@ function loadSetup() {
   <ol><li>Create a Kite Connect app at <b>developers.kite.trade</b>. Set its redirect URL to <code>http://127.0.0.1:5006/api/kite/callback</code>.</li>
   <li>Copy <code>.env.example</code> to <code>.env</code>, fill <code>KITE_API_KEY</code> and <code>KITE_API_SECRET</code>.</li>
   <li>Register your static IP with Zerodha if their API order rules require it for your account.</li>
-  <li>Set <code>"mode": "live"</code> in <code>config.json</code> and <code>KITE_LIVE_CONFIRM=I_ACCEPT_LIVE_TRADING_RISK</code> in <code>.env</code>. Both are required.</li>
+  <li>Set <code>"mode": "live"</code> in <code>settings.json</code> and <code>KITE_LIVE_CONFIRM=I_ACCEPT_LIVE_TRADING_RISK</code> in <code>.env</code>. Both are required.</li>
   <li>Each trading morning click <b>Log in to Kite</b> (Kite sessions expire daily ~6 AM).</li></ol>
+  <p>All settings live in <code>settings.json</code> in the project folder (your private copy of <code>settings.template.json</code>). Check edits with <code>.venv/bin/python -m engine.cli settings</code>.</p>
   <p class="warn">Paper mode is the default. Pause stops all new orders instantly (positions are kept). The algo only ever sells shares it bought itself. Guides: <code>docs/kite-setup/</code> and <code>docs/runbook/</code> in the project folder.</p>`;
 }
 

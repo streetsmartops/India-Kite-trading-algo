@@ -65,7 +65,7 @@ python3 -m venv .venv && .venv/bin/pip install --upgrade pip && .venv/bin/pip in
 ## 5. Create your settings file
 
 ```bash
-cp config.example.json config.json && open -e config.json
+cp settings.template.json settings.json && open -e settings.json
 ```
 
 TextEdit opens. Change only these values if you want to, then save with **⌘ + S**:
@@ -77,6 +77,17 @@ TextEdit opens. Change only these values if you want to, then save with **⌘ + 
 | `protected_symbols` | Stocks you already own that the algo must **never** buy or sell, e.g. `["TCS", "HDFCBANK"]` | `[]` |
 
 Leave `"mode": "paper"` for now.
+
+> **Tips**
+> - `settings.json` is **your private copy**. The `settings.template.json` next to it is the untouched template. Don't edit that one.
+> - Lines starting with `"_help…"` are explanations; the algo ignores them.
+> - Change only the values after the `:`, keep the quotes and commas, then check your file:
+
+```bash
+.venv/bin/python -W ignore -m engine.cli settings
+```
+
+✅ It ends with `RESULT: settings look good ✅` and lists your protected holdings.
 
 ## 6. Run the historical test
 

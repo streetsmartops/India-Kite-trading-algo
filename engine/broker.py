@@ -1,5 +1,5 @@
 """Brokers. PaperBroker simulates fills; KiteBroker places real CNC orders via Kite Connect.
-KiteBroker is only constructed when config mode == live AND KITE_LIVE_CONFIRM is set (see config.live_enabled)."""
+KiteBroker is only constructed when settings.json mode == live AND KITE_LIVE_CONFIRM is set (see config.live_enabled)."""
 import math
 import time
 
@@ -37,7 +37,7 @@ def delivery_charges(side, value):
 def guard(sym, side):
     """Hard stop: protected CORE holdings are never bought or sold by the algo."""
     if sym.upper() in protected_symbols():
-        store.log(f"BLOCKED {side} {sym}: protected CORE holding (config.protected_symbols)", "WARN")
+        store.log(f"BLOCKED {side} {sym}: protected CORE holding (settings.json protected_symbols)", "WARN")
         raise ProtectedSymbolError(f"{sym} is protected")
 
 

@@ -19,12 +19,22 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on
 | 🛠️ **[docs/runbook/](docs/runbook/)** | [Runbook](docs/runbook/RUNBOOK.md): daily routine, dashboard guide, config reference, commands, troubleshooting, emergency stop |
 | 🤖 **[docs/prompt/](docs/prompt/)** | [Shareable AI prompts](docs/prompt/PROMPT.md): have an AI assistant set this up for you, or rebuild it from a spec |
 
+## Your settings file
+
+| File | What it is |
+|---|---|
+| [`settings.template.json`](settings.template.json) | Shared template with help notes and no personal data. Don't edit it |
+| `settings.json` | **Your private settings**: mode, capital, and the stocks the algo must never touch (`protected_symbols`). Created by the installer and never uploaded to GitHub |
+
+How to edit it is in [Runbook → Settings](docs/runbook/RUNBOOK.md#5-settings-settingsjson).
+
 ## Quick start
 
 ```bash
 git clone <repo-url> kite-sma-algo && cd kite-sma-algo
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-cp config.example.json config.json
+cp settings.template.json settings.json                  # your private settings
+.venv/bin/python -W ignore -m engine.cli settings        # check settings for mistakes
 .venv/bin/python -W ignore -m engine.cli backtest 3      # historical test run
 .venv/bin/python -W ignore -m engine.cli scan --force    # one paper scan
 ./scripts/install_mac.sh                                 # scheduler + dashboard + Mac app

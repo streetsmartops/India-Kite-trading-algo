@@ -84,7 +84,7 @@ def run():
             need = cfg["starting_capital"]
             st = PASS if avail is not None and avail >= need * 0.2 else WARN
             add("funds", st, f"equity available ₹{avail:,.0f} (algo capital ₹{need:,.0f})",
-                "" if st == PASS else "Add funds in Kite, or lower starting_capital in config.json.")
+                "" if st == PASS else "Add funds in Kite, or lower starting_capital in settings.json.")
         except Exception as e:
             add("funds", FAIL, str(e))
         try:
@@ -120,7 +120,7 @@ def run():
     mode = cfg.get("mode")
     if mode == "live":
         add("trading_mode", PASS if live_enabled(cfg) else WARN,
-            "LIVE — real orders enabled" if live_enabled(cfg) else "config says live but KITE_LIVE_CONFIRM is not set → monitor-only")
+            "LIVE — real orders enabled" if live_enabled(cfg) else "settings.json says live but KITE_LIVE_CONFIRM is not set → monitor-only")
     else:
         add("trading_mode", PASS, "PAPER — no real orders will be placed")
 
