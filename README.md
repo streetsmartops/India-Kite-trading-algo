@@ -19,6 +19,15 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on
 | 🛠️ **[docs/runbook/](docs/runbook/)** | [Runbook](docs/runbook/RUNBOOK.md): daily routine, dashboard guide, config reference, commands, troubleshooting, emergency stop |
 | 🤖 **[docs/prompt/](docs/prompt/)** | [Shareable AI prompts](docs/prompt/PROMPT.md): have an AI assistant set this up for you, or rebuild it from a spec |
 
+## What do I need to do every day?
+
+| Mode | At 9 AM on market days |
+|---|---|
+| **Paper** (default) | **Nothing.** No login needed; it runs by itself |
+| **Live** (real orders) | **Log in to Kite once, before 09:15 IST**: dashboard → **Log in to Kite** → **Test Kite**. Zerodha's login expires daily around 6 AM and must be done by you (password + TOTP). If you skip it, the algo places **no** buys or sells that day |
+
+Keep the Mac on, plugged in and awake 09:15–15:30. Full checklist: [Runbook → Daily operation](docs/runbook/RUNBOOK.md#2-daily-operation-what-to-do-at-9-am-on-market-days).
+
 ## Your settings file
 
 | File | What it is |

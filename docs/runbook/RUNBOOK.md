@@ -31,18 +31,40 @@ What the installer creates:
 
 The plist files are in `~/Library/LaunchAgents/`.
 
-## 2. Daily operation
+## 2. Daily operation: what to do at 9 AM on market days
 
-### Paper mode (default): nothing to do
-The engine starts by itself on weekdays. Open the dashboard to watch it.
+### Do I need to log in every day?
 
-### Live mode: every trading morning, before 09:15
-1. Open the dashboard and click **Log in to Kite**.
-2. Log in on kite.zerodha.com. You're sent back to the dashboard, and the badge shows **Kite connected**.
-3. Click **Test Kite**. It should report "Kite is UP and the algo is connected".
-4. Make sure the badges show **LIVE — real orders** and **Market open** once it's 09:15.
+| Your mode (in `settings.json`) | Daily Kite login needed? | Why |
+|---|---|---|
+| **Paper** (default) | ❌ **No.** Do nothing | Paper trades are simulated on your Mac. Prices come from Yahoo, so no Kite access is needed |
+| **Live** (real orders) | ✅ **Yes, once every trading day, before 09:15 IST** | Zerodha's access token expires every morning around 6 AM. Zerodha requires **you** to log in yourself (user ID + password + TOTP). The algo can't and shouldn't store your password or TOTP to do it for you |
 
-If you skip the login in live mode, the engine runs **monitor-only** (no orders) and shows a macOS notification.
+> **In short:** the trading is automatic, the login isn't. One login per market day (about 1 minute) gives the algo permission to trade for that whole day, until about 6 AM the next morning.
+
+### Live mode: the 9 AM checklist (about 2 minutes)
+
+| ✔ | Time (IST) | Do this | You should see |
+|---|---|---|---|
+| ☐ | Before 09:00 | Make sure the **Mac is on, plugged in, awake and online**. Don't close the lid | — |
+| ☐ | 09:00 | Open the dashboard: double-click **Kite SMA Algo India** (or http://localhost:5006) | The dashboard loads |
+| ☐ | 09:00 | Click **Log in to Kite** → enter your Kite **user ID, password and TOTP** | "✓ Logged in to Kite for today", and the badge **Kite connected** |
+| ☐ | 09:02 | Click **Test Kite** | "Kite is UP and the algo is connected ✅" |
+| ☐ | 09:02 | Check the badges | **LIVE — real orders** · **Market open** (from 09:15) · no **PAUSED** |
+| ☐ | Done | Leave the Mac running. The algo trades by itself until 15:30 | Engine log on **Overview** shows scans every 5 min |
+
+- The **Log in to Kite** button disappears once you're logged in for the day. If you see it, you're not logged in yet.
+- **Logged in late?** That's fine. The algo starts trading at the next 5-minute scan after you log in.
+- **Holidays and weekends:** do nothing. The algo knows NSE holidays (`data/holidays.json`).
+
+### What happens if I forget to log in?
+
+- The algo runs **monitor-only** for the day and shows a macOS notification. It places **no buys and no sells**.
+- That includes **no selling at the 52-week high**. If a stock hits its target that day, the sale is missed until you log in.
+- Nothing breaks. Log in whenever you notice, and trading resumes at the next scan.
+
+### Paper mode: nothing to do
+The engine starts by itself at 09:10 on weekdays. Open the dashboard whenever you like to watch it. You don't need a Kite login.
 
 ### What happens during the day
 | Time (IST) | Action |

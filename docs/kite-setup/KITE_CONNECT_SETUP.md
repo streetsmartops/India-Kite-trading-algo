@@ -280,7 +280,7 @@ To stop live trading at once, click **Pause** in the dashboard, or undo **either
 
 ## Part 8: Daily routine
 
-Kite access tokens **expire every day at about 6 AM IST**.
+Kite access tokens **expire every day at about 6 AM IST**, and Zerodha requires you to log in yourself. **Paper mode needs no login; live mode needs one login per market day.** Full checklist: [Runbook → Daily operation](../runbook/RUNBOOK.md#2-daily-operation-what-to-do-at-9-am-on-market-days).
 
 | When | Do |
 |---|---|

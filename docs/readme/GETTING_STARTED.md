@@ -139,7 +139,12 @@ The algo only runs while the Mac is **on, awake and connected**, 09:15–15:30 I
 - Keep it plugged in. The scheduled job already stops the Mac from sleeping while it runs, but it can't wake a closed or sleeping Mac at 09:10.
 - System Settings → *Battery / Energy* → turn on **"Prevent automatic sleeping when the display is off"** while on power.
 
-## 11. Next steps
+## 11. Do I have to do anything every day?
+
+- **Paper mode (what you have now): no.** It runs by itself every market day. No login is needed.
+- **Live mode (later): yes, one Kite login every market day before 09:15 IST.** Open the dashboard and click **Log in to Kite**, then **Test Kite**. Zerodha's login expires each morning and must be done by you. Without it, the algo makes no trades that day. See [Runbook → Daily operation](../runbook/RUNBOOK.md#2-daily-operation-what-to-do-at-9-am-on-market-days).
+
+## 12. Next steps
 
 - Watch it in paper mode for a few weeks. Read the **Weekly reports** tab every weekend.
 - When you're ready for real money, follow **[Kite Connect setup](../kite-setup/KITE_CONNECT_SETUP.md)**.
