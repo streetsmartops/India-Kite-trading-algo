@@ -157,9 +157,10 @@ function loadSetup() {
   const c = S?.config || {};
   $('#setupBody').innerHTML = `
   <h3>How the algo trades</h3>
-  <ul><li><b>Universe:</b> ${esc(S?.meta.universe_size || '')} stocks — Nifty 50 + BSE LargeCap / MidCap / SmallCap (NSE proxies unless you drop BSE CSVs in <code>data/universe/</code>).</li>
+  <ul><li><b>Universe:</b> ${esc(S?.meta.universe_size || '')} stocks — NSE lists: Nifty 100, Nifty Midcap 150, Nifty Smallcap 250, minus protected holdings.</li>
   <li><b>Buy:</b> SMA ${c.strategy?.fast_sma} crosses above SMA ${c.strategy?.slow_sma} on a <i>completed</i> daily candle, and passes every verification check (fresh data, recomputed SMAs agree, spread ≥ ${c.verification?.min_sma_spread_pct}%, close and live price above SMA30, liquidity ≥ ₹${c.verification?.min_avg_turnover_cr} Cr/day, price ≤ ${c.verification?.max_pct_of_52w_high}% of 52w high).</li>
   <li><b>Sell:</b> live price reaches the stock's 52-week high.</li>
+  <li><b>Protected CORE holdings (never bought, never sold):</b> ${esc((c.protected_symbols || []).join(', ') || 'none')}</li>
   <li><b>Sizing:</b> up to ${c.max_positions} positions, ${c.per_position_pct}% of equity each (max ₹${c.execution?.max_order_value}), CNC delivery, limit orders ±${c.execution?.limit_buffer_pct}% around last price.</li>
   <li><b>Schedule:</b> weekdays 09:15–15:30 IST, scans every ${c.execution?.scan_interval_minutes} min; entries ${esc((c.execution?.entry_window_ist || []).join('–'))}. Holidays from <code>data/holidays.json</code>.</li></ul>
   <h3>Going live (you do these steps)</h3>

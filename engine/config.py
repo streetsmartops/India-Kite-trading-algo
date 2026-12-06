@@ -28,8 +28,20 @@ def load_env():
 
 def load_config(path=None):
     load_env()
-    cfg = json.loads(Path(path or ROOT / "config.json").read_text())
+    p = Path(path) if path else (ROOT / "config.json" if (ROOT / "config.json").exists() else ROOT / "config.example.json")
+    cfg = json.loads(p.read_text())
+    cfg.setdefault("protected_symbols", [])
     return cfg
+
+
+def protected_symbols(cfg=None):
+    """CORE holdings the algo must never buy or sell, under any circumstances."""
+    cfg = cfg or load_config()
+    return {s.strip().upper() for s in cfg.get("protected_symbols", []) if s.strip()}
+
+
+class ProtectedSymbolError(RuntimeError):
+    pass
 
 
 def live_enabled(cfg):

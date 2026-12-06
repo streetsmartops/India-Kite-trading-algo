@@ -4,6 +4,7 @@ import math
 import time
 
 from . import store
+from .config import protected_symbols, ProtectedSymbolError
 from .market_hours import now_ist
 
 TAG = "smaalgo"
@@ -31,6 +32,13 @@ def delivery_charges(side, value):
     gst = 0.18 * (exch + sebi)
     dp = 15.93 if side == "SELL" else 0
     return round(stt + exch + sebi + stamp + gst + dp, 2)
+
+
+def guard(sym, side):
+    """Hard stop: protected CORE holdings are never bought or sold by the algo."""
+    if sym.upper() in protected_symbols():
+        store.log(f"BLOCKED {side} {sym}: protected CORE holding (config.protected_symbols)", "WARN")
+        raise ProtectedSymbolError(f"{sym} is protected")
 
 
 def _book_fill(mode, sym, side, qty, price, fill, reason, broker_id, h52=None):
@@ -65,9 +73,11 @@ class PaperBroker:
         self.slip = slippage_pct / 100
 
     def buy(self, sym, qty, ltp, reason, h52=None):
+        guard(sym, "BUY")
         return _book_fill("paper", sym, "BUY", qty, ltp, round(ltp * (1 + self.slip), 2), reason, "PAPER", h52)
 
     def sell(self, sym, qty, ltp, reason):
+        guard(sym, "SELL")
         return _book_fill("paper", sym, "SELL", qty, ltp, round(ltp * (1 - self.slip), 2), reason, "PAPER")
 
 
@@ -79,6 +89,7 @@ class KiteBroker:
         self.buf = cfg["execution"]["limit_buffer_pct"] / 100
 
     def _place(self, sym, side, qty, ltp, reason, h52=None):
+        guard(sym, side)  # checked again right before any real order is sent
         tick = (self.data.tick_size(sym) if hasattr(self.data, "tick_size") else None) or tick_for(ltp)
         px = round_tick(ltp * (1 + self.buf) if side == "BUY" else ltp * (1 - self.buf), tick, up=side == "BUY")
         k = self.kite

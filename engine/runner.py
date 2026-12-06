@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 from . import store
 from .broker import PaperBroker, KiteBroker
-from .config import KILL_SWITCH, live_enabled
+from .config import KILL_SWITCH, live_enabled, protected_symbols
 from .data import get_source, daily_history, KiteData
 from .market_hours import now_ist, is_trading_day, is_market_open, in_window, IST, CLOSE, OPEN
 from .strategy import evaluate_entry, find_crossover, high_52w, should_exit
@@ -45,7 +45,8 @@ def cycle(cfg, force=False):
     if paused:
         store.log("Engine PAUSED (kill switch) - monitoring only.", "WARN")
 
-    uni = build_universe(cfg["universe"]["indices"], cfg["universe"]["refresh_days"])
+    protected = protected_symbols(cfg)
+    uni = build_universe(cfg["universe"]["indices"], cfg["universe"]["refresh_days"], exclude=protected)
     syms = [u["symbol"] for u in uni["symbols"]]
     pos = store.positions()
     held = {p["symbol"] for p in pos}
@@ -56,6 +57,8 @@ def cycle(cfg, force=False):
     ltps = src.ltp(sorted(held)) if held else {}
     for p in pos:
         sym, ltp = p["symbol"], ltps.get(p["symbol"])
+        if sym.upper() in protected:
+            continue  # CORE holding: never sold, not even at the 52-week high
         if sym not in hist or ltp is None:
             continue
         h52 = high_52w(hist[sym], lb)
@@ -76,7 +79,7 @@ def cycle(cfg, force=False):
         slots = cfg["max_positions"] - len(pos)
         fast, slow = cfg["strategy"]["fast_sma"], cfg["strategy"]["slow_sma"]
         age = cfg["verification"]["max_crossover_age_sessions"]
-        cands = [s for s in syms if s not in held and s in hist and len(hist[s]) > slow + 2
+        cands = [s for s in syms if s not in held and s.upper() not in protected and s in hist and len(hist[s]) > slow + 2
                  and find_crossover(hist[s], fast, slow, age) is not None]
         cltp = src.ltp(cands) if cands else {}
         sigs = []

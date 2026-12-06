@@ -4,7 +4,7 @@ How to install, run, monitor, go live with, troubleshoot and shut down the algo.
 All commands are run from the project folder:
 
 ```bash
-cd ~/Applications/Kite-Zerodha-India
+cd ~/kite-sma-algo        # or wherever you cloned the project
 ```
 
 `PY` below means `.venv/bin/python -W ignore -m engine.cli`.
@@ -16,10 +16,11 @@ cd ~/Applications/Kite-Zerodha-India
 | Step | Command / action |
 |---|---|
 | Python env | `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` |
+| Settings | `cp config.example.json config.json`, then edit capital and `protected_symbols` |
 | Node | Node ≥ 22.5 is required (for built-in `node:sqlite`). Check with `node --version` |
 | Install services | `./scripts/install_mac.sh` |
 | Verify | `launchctl list \| grep kitesmaalgo.india` shows `…india.dashboard` (with a PID) and `…india.engine` |
-| Open dashboard | Double-click **~/Applications/Kite SMA Algo India.app**, or open http://localhost:5006 |
+| Open dashboard | Double-click **Kite SMA Algo India** in your home folder's *Applications*, or open http://localhost:5006 |
 
 What the installer creates:
 
@@ -69,6 +70,8 @@ Buttons:
 
 ## 4. Going live
 
+> The full step-by-step guide is in [docs/ZERODHA_SETUP.md](docs/ZERODHA_SETUP.md). Summary:
+
 > Do these yourself. Paper-trade for at least a few weeks first and review the weekly reports.
 
 1. **Create a Kite Connect app** at https://developers.kite.trade:
@@ -76,12 +79,14 @@ Buttons:
    - Note the API key and secret. Historical data may need the paid Kite Connect plan; without it, candles come from Yahoo and only live prices and orders use Kite.
 2. **Credentials:** `cp .env.example .env`, then fill `KITE_API_KEY` and `KITE_API_SECRET`. `.env` is git-ignored. Never commit it.
 3. **Static IP:** if Zerodha requires a registered static IP for API orders on your account, register it in the Kite developer console.
-4. **Fund the account:** keep at least ₹50,000 of free cash for the algo. It only ever sells shares it bought itself, which it tracks in `data/algo.db`.
-5. **Flip both switches:**
+4. **Enable DDPI** in Console so sell orders don't need a TPIN each time.
+5. **Fund the account:** keep at least ₹50,000 of free cash for the algo. It only ever sells shares it bought itself, which it tracks in `data/algo.db`.
+6. **Protect core holdings:** list them in `protected_symbols`.
+7. **Flip both switches:**
    - `config.json` → `"mode": "live"`
    - `.env` → `KITE_LIVE_CONFIRM=I_ACCEPT_LIVE_TRADING_RISK`
-6. **Reset paper state (optional)** so live P&L starts clean: `mv data/algo.db data/algo.paper.db`
-7. **Log in** from the dashboard and confirm the **LIVE — real orders** badge.
+8. **Reset paper state (optional)** so live P&L starts clean: `mv data/algo.db data/algo.paper.db`
+9. **Log in** from the dashboard and confirm the **LIVE — real orders** badge.
 
 To go back to paper: set `"mode": "paper"`, or clear `KITE_LIVE_CONFIRM`. Either one alone turns live orders off.
 
@@ -95,6 +100,7 @@ To go back to paper: set `"mode": "paper"`, or clear `KITE_LIVE_CONFIRM`. Either
 | Key | Default | Meaning |
 |---|---|---|
 | `mode` | `paper` | `paper` or `live` |
+| `protected_symbols` | `[]` | CORE holdings that are **never bought or sold**, in any mode. Removed from the universe and blocked at the order layer |
 | `starting_capital` | 50000 | Paper starting cash. Takes effect only when a new `algo.db` is created |
 | `max_positions` / `per_position_pct` | 5 / 20 | Slots and % of equity per slot |
 | `data_source` | `auto` | `auto` (Kite if logged in, else Yahoo), `kite`, or `yahoo` |
@@ -104,7 +110,7 @@ To go back to paper: set `"mode": "paper"`, or clear `KITE_LIVE_CONFIRM`. Either
 | `execution.entry_window_ist` | 09:20–15:15 | When new buys are allowed |
 | `execution.scan_interval_minutes` | 5 | Cycle frequency |
 | `execution.stop_loss_pct` | `null` | Optional stop-loss; `null` = off (as per the original rules) |
-| `universe.indices` | 4 indices | Which lists to merge |
+| `universe.indices` | NIFTY100, NIFTY_MIDCAP150, NIFTY_SMALLCAP250 | NSE lists to merge (NIFTY50 also available) |
 
 Changes take effect at the next cycle. No restart is needed.
 

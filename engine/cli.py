@@ -36,7 +36,8 @@ def main(argv=None):
         from .data import YahooData, daily_history
         from .universe import build_universe
         yrs = a[1] if len(a) > 1 else "3"
-        uni = build_universe(cfg["universe"]["indices"], cfg["universe"]["refresh_days"])
+        from .config import protected_symbols
+        uni = build_universe(cfg["universe"]["indices"], cfg["universe"]["refresh_days"], exclude=protected_symbols(cfg))
         syms = [u["symbol"] for u in uni["symbols"]]
         store.log(f"Backtest: downloading {yrs}y daily candles for {len(syms)} symbols...")
         hist = daily_history(YahooData(), syms, period=f"{yrs}y")
@@ -45,7 +46,8 @@ def main(argv=None):
         print(json.dumps(res, indent=1))
     elif cmd == "universe":
         from .universe import build_universe
-        u = build_universe(cfg["universe"]["indices"], force=True)
+        from .config import protected_symbols
+        u = build_universe(cfg["universe"]["indices"], force=True, exclude=protected_symbols(cfg))
         print(json.dumps({"count": len(u["symbols"]), "sources": u["sources"]}, indent=1))
     elif cmd == "login-url":
         from .kite_auth import login_url
