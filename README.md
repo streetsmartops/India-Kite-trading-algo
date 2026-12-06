@@ -39,7 +39,8 @@ Keep the Mac on, plugged in and awake 09:15–15:30. Beginner guide: **[What to 
 | [`settings.template.json`](settings.template.json) | Shared template with help notes and no personal data. Don't edit it |
 | `settings.json` | **Your private settings**: mode, capital, and the stocks the algo must never touch (`protected_symbols`). Created by the installer and never uploaded to GitHub |
 
-How to edit it is in [Runbook → Settings](docs/runbook/RUNBOOK.md#5-settings-settingsjson).
+**Easiest:** change it on the dashboard's **Settings** tab. It covers protected holdings, capital, max positions/orders/order value, SMA lengths and index lists, with checks and a backup on every save. Paper/live mode is file-only on purpose.
+How to edit the file by hand is in [Runbook → Settings](docs/runbook/RUNBOOK.md#5-settings-settingsjson).
 
 ## Quick start
 

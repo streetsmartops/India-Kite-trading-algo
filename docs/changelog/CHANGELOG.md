@@ -18,6 +18,26 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.5.0] - 2026-12-07
+### Added
+- **Settings tab** in the dashboard. Change these without editing any file:
+  - protected holdings
+  - algo capital
+  - max positions, max orders per day and max order value
+  - fast/slow SMA
+  - the index lists to scan
+- **How saving works:**
+  - **Review changes** shows *Now → New*, errors and warnings before anything is saved.
+  - Risky changes need an explicit "I understand": protecting a stock the algo holds, or removing a protection. In live mode, any change that raises risk also needs the word `CONFIRM` typed.
+  - Each save is atomic, keeps the `_help` notes, backs up the previous file to `data/archive/` and logs the change.
+- **Changing capital** adds or withdraws the difference from the algo's uninvested cash. Before, a new `starting_capital` was silently ignored once the account existed. A hand-edited mismatch is shown and fixed on the next save.
+- **Re-run test run** button on the Test run tab, and after SMA or index changes. The Test run tab shows the settings each run used.
+- Commands: `engine.cli settings-get`, `settings-check` and `settings-set`, which use the same rules as the dashboard.
+### Changed
+- Dashboard labels (header, Signals columns, help) follow your SMA lengths and index lists instead of always saying 6/30.
+- The dashboard only answers requests addressed to localhost, which blocks DNS-rebinding attacks.
+- `mode` (paper/live) stays file-only on purpose.
+
 ## [1.4.0] - 2026-12-06
 ### Added
 - **Beginner 9 AM guide:** [`docs/daily/DAILY_9AM_GUIDE.md`](../daily/DAILY_9AM_GUIDE.md). What to do each market morning, whether a login is needed (paper: no; live: yes, once a day), FAQs and fixes.

@@ -59,6 +59,20 @@ def set_meta(key, value):
                   (key, str(value)))
 
 
+def adjust_capital(new_capital):
+    """Add or withdraw cash so the algo's capital becomes new_capital. Open positions are untouched."""
+    with conn() as c:
+        c.execute("BEGIN IMMEDIATE")
+        start = float(c.execute("SELECT value FROM meta WHERE key='starting_capital'").fetchone()["value"])
+        cash_ = float(c.execute("SELECT value FROM meta WHERE key='cash'").fetchone()["value"])
+        delta = float(new_capital) - start
+        if cash_ + delta < 0:
+            raise ValueError("not enough uninvested cash to withdraw")
+        c.execute("UPDATE meta SET value=? WHERE key='cash'", (str(round(cash_ + delta, 2)),))
+        c.execute("UPDATE meta SET value=? WHERE key='starting_capital'", (str(float(new_capital)),))
+    return delta
+
+
 def cash():
     return float(get_meta("cash", 0))
 

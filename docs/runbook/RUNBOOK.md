@@ -87,7 +87,8 @@ The engine starts by itself at 09:10 on weekdays. Open the dashboard whenever yo
 | **Signals** | Every crossover seen. Click a row to see all 9 verification checks |
 | **Orders** | Every paper/live order with fill, charges, P&L and reason |
 | **Weekly reports** | All weekly reports, plus a button to generate the current week's now |
-| **Test run** | Backtest equity curve, closed trades and open positions |
+| **Test run** | Backtest equity curve, closed trades and open positions, the settings it used, and a **Re-run test run** button |
+| **Settings** | Change protected holdings, capital, limits, SMA lengths and index lists without editing files ([section 5.0](#50-change-settings-from-the-dashboard-easiest)) |
 | **Setup & help** | The active rules and the go-live steps |
 
 Buttons:
@@ -122,6 +123,43 @@ To go back to paper: set `"mode": "paper"`, or clear `KITE_LIVE_CONFIRM`. Either
 - Guards: `max_orders_per_day` (10) and `max_order_value` (₹15,000).
 
 ## 5. Settings (`settings.json`)
+
+### 5.0 Change settings from the dashboard (easiest)
+
+Open the dashboard → **Settings** tab. You can change these eight settings without touching any file:
+
+| On screen | In `settings.json` | Allowed values |
+|---|---|---|
+| Protected holdings | `protected_symbols` | NSE symbols. Type one and press Enter; click × to remove |
+| Algo capital (₹) | `starting_capital` | ₹1,000 or more. See "Changing capital" below |
+| Max positions | `max_positions` | 1–20 |
+| Max orders per day | `execution.max_orders_per_day` | 1–50 |
+| Max order value (₹) | `execution.max_order_value` | ₹500 up to the algo capital |
+| Fast SMA (days) | `strategy.fast_sma` | 2–100, and smaller than Slow SMA |
+| Slow SMA (days) | `strategy.slow_sma` | 3–200, and bigger than Fast SMA |
+| Stocks to scan | `universe.indices` | Any of Nifty 50, Nifty 100, Nifty Midcap 150, Nifty Smallcap 250 (at least one) |
+
+**How saving works**
+1. Edit the values, then click **Review changes**. Nothing is saved yet.
+2. You see a table of *Now → New*, any ❌ errors (must be fixed), and ⚠️ warnings (just information).
+3. Risky changes need a tick in **I understand** first:
+   - protecting a stock the algo currently holds, which means it will never sell it;
+   - removing a stock from protection, which means the algo may buy it.
+   In **live** mode, any change that puts more money at risk also needs you to type `CONFIRM`.
+4. Click **Save settings**. It applies at the next scan (within 5 minutes).
+
+Every save:
+- keeps all other settings and the `_help` notes;
+- backs up the previous file to `data/archive/settings-YYYYMMDD-HHMMSS.json`;
+- writes a line in the **Engine log**, e.g. "Max positions 5 → 6".
+
+**Changing capital.** The algo's account is created once, with the capital at that time. After that, a new amount on the Settings tab **adds or withdraws the difference** from the algo's uninvested cash. Open positions are never touched. You can't withdraw more than the uninvested cash; the form tells you the lowest amount possible right now. If you changed `starting_capital` by hand in the file, the Settings tab points out the mismatch and fixes the file the next time you save.
+
+**After changing SMA lengths or index lists**, click **Re-run test run** (on the Settings tab after saving, or on the Test run tab). It shows how the new rules would have done over 3 years. It takes a few minutes.
+
+**Not on the Settings tab, on purpose:** `mode` (paper/live). Real-money trading can only be switched on by editing `settings.json` *and* `.env` ([section 4](#4-going-live)).
+
+The rest of this section is for editing the file directly.
 
 ### 5.1 The two settings files
 
@@ -207,6 +245,9 @@ If you already own shares that the algo must **never buy or sell**, list them in
 
 ```bash
 PY settings              # check settings.json for mistakes, show protected holdings
+PY settings-get          # the dashboard-editable settings as JSON
+echo '{"values":{...}}' | PY settings-check   # check a change (saves nothing)
+echo '{"values":{...},"confirmed":true}' | PY settings-set   # check + save (same rules as the Settings tab)
 PY status                # mode, cash, positions, pause state (JSON)
 PY kite-check            # is Kite up and is the algo connected? (read-only)
 PY chart SYMBOL          # chart data used by the Trading view

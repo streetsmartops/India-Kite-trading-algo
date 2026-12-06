@@ -5,6 +5,8 @@ const cls = x => x > 0 ? 'up' : x < 0 ? 'down' : '';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const get = u => fetch(u).then(r => r.json());
 let S = null;
+const smaLbl = () => S ? `${S.config.strategy.fast_sma}/${S.config.strategy.slow_sma}` : '6/30';
+const SET = { data: null, tags: [], dirty: false };  // Settings tab state
 
 function toast(msg, ms = 4000) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), ms); }
 
@@ -14,6 +16,7 @@ document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.id === b.dataset.tab));
   try { localStorage.setItem('tab', b.dataset.tab); } catch {}
   load(b.dataset.tab);
+  if (b.dataset.tab === 'settings' && !SET.dirty) loadSettings();  // not on the 30 s refresh, so a review isn't wiped
 });
 
 // ---------- line chart with crosshair tooltip (single series → no legend; the card title names it)
@@ -55,7 +58,7 @@ function lineChart(el, pts, { baseline } = {}) {
 function tile(k, v, s = '', c = '') { return `<div class="tile"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="s">${s}</div></div>`; }
 
 function posTable(pos, full) {
-  if (!pos.length) return '<div class="empty">No open positions. The algo buys when a verified 6/30 SMA crossover appears.</div>';
+  if (!pos.length) return '<div class="empty">No open positions. The algo buys when a verified ${smaLbl()} SMA crossover appears.</div>';
   return `<table><tr><th>Symbol</th><th class="n">Qty</th><th class="n">Avg</th><th class="n">Last</th><th class="n">P&amp;L</th>${full ? '<th class="n">52w high (exit)</th><th>Progress to exit</th><th>Since</th>' : '<th>To exit</th>'}</tr>` +
     pos.map(p => {
       const last = p.last_price || p.avg_price, pnl = (last - p.avg_price) * p.qty;
@@ -72,6 +75,7 @@ async function loadState() {
   S = await get('/api/state');
   const k = S.kpi, m = S.meta, mk = S.market;
   if (S.version) $('#ver').textContent = 'v' + S.version;
+  $('#smaSub').textContent = smaLbl();
   const mode = (m.mode || S.config.mode || 'paper').toUpperCase();
   $('#badges').innerHTML = [
     `<span class="badge"><span class="dot ${mode === 'LIVE' ? 'r' : 'y'}"></span>${mode === 'LIVE' ? 'LIVE — real orders' : mode === 'LIVE-MONITOR' ? 'LIVE (monitor only)' : 'PAPER trading'}</span>`,
@@ -104,7 +108,7 @@ async function loadOverview() {
 async function loadSignals() {
   const sg = await get('/api/signals');
   if (!sg.length) { $('#sigTable').innerHTML = '<div class="empty">No crossover signals yet.</div>'; return; }
-  $('#sigTable').innerHTML = `<table><tr><th>Seen</th><th>Symbol</th><th>Cross date</th><th class="n">Close</th><th class="n">SMA6</th><th class="n">SMA30</th><th class="n">52w high</th><th>Checks</th><th>Result</th></tr>` +
+  $('#sigTable').innerHTML = `<table><tr><th>Seen</th><th>Symbol</th><th>Cross date</th><th class="n">Close</th><th class="n">SMA${S?.config.strategy.fast_sma ?? ''}</th><th class="n">SMA${S?.config.strategy.slow_sma ?? ''}</th><th class="n">52w high</th><th>Checks</th><th>Result</th></tr>` +
     sg.map((s, i) => {
       const ch = JSON.parse(s.checks || '[]'), passed = ch.filter(c => c.pass).length;
       const pc = s.action === 'BUY' ? 'b' : s.verified ? 'g' : 'r';
@@ -146,7 +150,8 @@ async function loadBacktest() {
     tile('Avg hold', (b.avg_hold_days ?? '—') + ' days', 'entry → 52w high'),
     tile('Still open', b.open_positions.length, 'never reached 52w high yet'),
   ].join('');
-  $('#btNote').textContent = `${b.symbols_tested} stocks · charges included`;
+  const bp = b.params;
+  $('#btNote').textContent = `${b.symbols_tested} stocks · charges included` + (bp ? ` · SMA ${bp.fast_sma}/${bp.slow_sma} · ${bp.max_positions} positions · run ${String(b.ran_at || '').replace('T', ' ')}` : '');
   lineChart($('#btChart'), b.curve.map(c => ({ x: c.date, y: c.equity })), { baseline: b.starting_capital });
   $('#btTrades').innerHTML = `<table><tr><th>Symbol</th><th>Entry</th><th>Exit</th><th class="n">Days</th><th class="n">P&amp;L</th></tr>` +
     b.trades.slice().reverse().map(t => `<tr><td><b>${esc(t.symbol)}</b></td><td>${t.entry}</td><td>${t.exit}</td><td class="n">${t.days}</td><td class="n ${cls(t.pnl)}">${inr(t.pnl)}</td></tr>`).join('') + '</table>';
@@ -158,8 +163,8 @@ function loadSetup() {
   const c = S?.config || {};
   $('#setupBody').innerHTML = `
   <h3>How the algo trades</h3>
-  <ul><li><b>Universe:</b> ${esc(S?.meta.universe_size || '')} stocks — NSE lists: Nifty 100, Nifty Midcap 150, Nifty Smallcap 250, minus protected holdings.</li>
-  <li><b>Buy:</b> SMA ${c.strategy?.fast_sma} crosses above SMA ${c.strategy?.slow_sma} on a <i>completed</i> daily candle, and passes every verification check (fresh data, recomputed SMAs agree, spread ≥ ${c.verification?.min_sma_spread_pct}%, close and live price above SMA30, liquidity ≥ ₹${c.verification?.min_avg_turnover_cr} Cr/day, price ≤ ${c.verification?.max_pct_of_52w_high}% of 52w high).</li>
+  <ul><li><b>Universe:</b> ${esc(S?.meta.universe_size || '')} stocks — NSE lists: ${esc((c.universe?.indices || []).join(', '))}, minus protected holdings.</li>
+  <li><b>Buy:</b> SMA ${c.strategy?.fast_sma} crosses above SMA ${c.strategy?.slow_sma} on a <i>completed</i> daily candle, and passes every verification check (fresh data, recomputed SMAs agree, spread ≥ ${c.verification?.min_sma_spread_pct}%, close and live price above SMA${c.strategy?.slow_sma}, liquidity ≥ ₹${c.verification?.min_avg_turnover_cr} Cr/day, price ≤ ${c.verification?.max_pct_of_52w_high}% of 52w high).</li>
   <li><b>Sell:</b> live price reaches the stock's 52-week high.</li>
   <li><b>Protected CORE holdings (never bought, never sold):</b> ${esc((c.protected_symbols || []).join(', ') || 'none')}</li>
   <li><b>Sizing:</b> up to ${c.max_positions} positions, ${c.per_position_pct}% of equity each (max ₹${c.execution?.max_order_value}), CNC delivery, limit orders ±${c.execution?.limit_buffer_pct}% around last price.</li>
@@ -170,7 +175,7 @@ function loadSetup() {
   <li>Register your static IP with Zerodha if their API order rules require it for your account.</li>
   <li>Set <code>"mode": "live"</code> in <code>settings.json</code> and <code>KITE_LIVE_CONFIRM=I_ACCEPT_LIVE_TRADING_RISK</code> in <code>.env</code>. Both are required.</li>
   <li>Each trading morning click <b>Log in to Kite</b> (Kite sessions expire daily ~6 AM).</li></ol>
-  <p>All settings live in <code>settings.json</code> in the project folder (your private copy of <code>settings.template.json</code>). Check edits with <code>.venv/bin/python -m engine.cli settings</code>.</p>
+  <p>Change capital, limits, SMA lengths, index lists and protected holdings in the <b>Settings</b> tab. They are saved to <code>settings.json</code> in the project folder (your private copy of <code>settings.template.json</code>). Paper/live mode is only changed in the file. Check hand edits with <code>.venv/bin/python -m engine.cli settings</code>.</p>
   <p class="warn">Paper mode is the default. Pause stops all new orders instantly (positions are kept). The algo only ever sells shares it bought itself. Guides: <code>docs/kite-setup/</code> and <code>docs/runbook/</code> in the project folder.</p>`;
 }
 
@@ -207,6 +212,7 @@ async function kiteCheck(btn) {
 }
 $('#btnCheck').onclick = e => kiteCheck(e.target);
 $('#btnReport').onclick = e => act(e.target, '/api/report', 'Generating…');
+$('#btnBacktest').onclick = e => { toast('Test run started — downloading 3 years of candles can take a few minutes…', 8000); act(e.target, '/api/backtest/run', 'Running test…'); };
 
 const kp = new URLSearchParams(location.search).get('kite');
 if (kp) { toast(kp === 'ok' ? '✓ Logged in to Kite for today' : '⚠ Kite login failed'); history.replaceState(null, '', '/'); }
@@ -314,4 +320,103 @@ function tvChart(el, d) {
     tip.style.display = 'block'; tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY - 10) + 'px';
   };
   svg.onmouseleave = () => { tip.style.display = 'none'; xl.setAttribute('visibility', 'hidden'); };
+}
+
+// ---------- Settings tab
+const NUMS = ['starting_capital', 'max_positions', 'max_orders_per_day', 'max_order_value', 'fast_sma', 'slow_sma'];
+const fmtV = v => Array.isArray(v) ? (v.length ? v.join(', ') : 'none') : typeof v === 'number' ? v.toLocaleString('en-IN') : esc(v);
+
+async function loadSettings() {
+  const d = await get('/api/settings');
+  if (d.error) { $('#setNotes').innerHTML = `<div class="msg e">${esc(d.error)}</div>`; return; }
+  SET.data = d; SET.tags = d.values.protected_symbols.slice(); SET.dirty = false;
+  const f = $('#setForm');
+  NUMS.forEach(k => { f.elements[k].value = d.values[k]; f.elements[k].classList.remove('bad'); });
+  $('#idxBox').innerHTML = Object.entries(d.index_options).map(([k, label]) =>
+    `<label><input type="checkbox" name="idx" value="${esc(k)}" ${d.values.indices.includes(k) ? 'checked' : ''}> ${esc(label)}</label>`).join('');
+  renderTags();
+  const a = d.account;
+  $('#setAcct').textContent = a.capital == null ? 'No trades yet' : `cash ${inr(a.cash)} · invested ${inr(a.invested)}`;
+  $('#setMode').innerHTML = d.mode === 'live'
+    ? `<span class="badge"><span class="dot r"></span>LIVE${d.live_enabled ? '' : ' (monitor only)'} — changes affect real money</span>`
+    : '<span class="badge"><span class="dot y"></span>PAPER — no real money</span>';
+  $('#setFile').textContent = `Saved in ${d.file} · changes apply at the next scan (within 5 minutes) · paper/live mode is not changed here.`;
+  $('#setNotes').innerHTML = d.notes.map(n => `<div class="msg w">${esc(n)}</div>`).join('');
+  $('#setReviewBody').innerHTML = 'Edit any setting above, then click <b>Review changes</b>. Nothing is saved until you confirm.';
+}
+
+function renderTags() {
+  const held = SET.data?.account.held || [];
+  $('#tagBox').querySelectorAll('.tag').forEach(t => t.remove());
+  const inp = $('#tagIn');
+  SET.tags.forEach((s, i) => {
+    const t = document.createElement('span');
+    t.className = 'tag' + (held.includes(s) ? ' held' : '');
+    t.title = held.includes(s) ? 'The algo currently holds this stock' : '';
+    t.innerHTML = `${esc(s)}<button type="button" aria-label="Remove ${esc(s)}">×</button>`;
+    t.querySelector('button').onclick = () => { SET.tags.splice(i, 1); markDirty(); renderTags(); };
+    $('#tagBox').insertBefore(t, inp);
+  });
+}
+function addTags(text) {
+  text.toUpperCase().split(/[\s,]+/).filter(Boolean).forEach(s => { if (!SET.tags.includes(s)) SET.tags.push(s); });
+  markDirty(); renderTags();
+}
+function markDirty() { SET.dirty = true; $('#setReviewBody').innerHTML = 'You have unsaved edits. Click <b>Review changes</b>.'; }
+$('#tagIn').addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ',' || e.key === ' ') && e.target.value.trim()) { e.preventDefault(); addTags(e.target.value); e.target.value = ''; }
+  else if (e.key === 'Enter') e.preventDefault();
+  else if (e.key === 'Backspace' && !e.target.value && SET.tags.length) { SET.tags.pop(); markDirty(); renderTags(); }
+});
+$('#tagIn').addEventListener('blur', e => { if (e.target.value.trim()) { addTags(e.target.value); e.target.value = ''; } });
+$('#tagBox').onclick = e => { if (e.target.id === 'tagBox') $('#tagIn').focus(); };
+$('#setForm').addEventListener('input', e => { if (e.target.id !== 'tagIn') markDirty(); });
+$('#setReset').onclick = () => loadSettings();
+
+function formValues() {
+  const f = $('#setForm'), v = { protected_symbols: SET.tags.slice() };
+  NUMS.forEach(k => v[k] = f.elements[k].value === '' ? null : Number(f.elements[k].value));
+  v.indices = [...f.querySelectorAll('input[name=idx]:checked')].map(x => x.value);
+  return v;
+}
+const postJson = (u, body) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+
+$('#setForm').onsubmit = async e => {
+  e.preventDefault();
+  const pending = $('#tagIn').value.trim(); if (pending) { addTags(pending); $('#tagIn').value = ''; }
+  const values = formValues(), btn = $('#setReview');
+  btn.disabled = true;
+  try { renderReview(await postJson('/api/settings/check', { values }), values); } finally { btn.disabled = false; }
+};
+
+function renderReview(r, values) {
+  const box = $('#setReviewBody');
+  const errs = r.errors || [], warns = r.warnings || [], conf = r.confirm || [], ch = r.changes || [];
+  let h = '';
+  if (ch.length) h += '<table><tr><th>Setting</th><th>Now</th><th>New</th></tr>' + ch.map(c =>
+    `<tr><td><b>${esc(c.label)}</b>${c.note ? `<div class="muted">${esc(c.note)}</div>` : ''}</td><td>${fmtV(c.from)}</td><td><b>${fmtV(c.to)}</b></td></tr>`).join('') + '</table>';
+  else if (!errs.length) h += '<div class="msg ok">Nothing changed.</div>';
+  h += errs.map(x => `<div class="msg e">❌ ${esc(x)}</div>`).join('');
+  h += warns.map(x => `<div class="msg w">⚠️ ${esc(x)}</div>`).join('');
+  if (!errs.length && ch.length) {
+    h += conf.map((x, i) => `<div class="msg c"><label><input type="checkbox" class="cf" data-i="${i}"> <span>${esc(x)} <b>I understand.</b></span></label></div>`).join('');
+    if (r.live && conf.length) h += '<div class="msg c">LIVE mode — type <b>CONFIRM</b> to save: <input type="text" id="cfText" autocomplete="off"></div>';
+    h += '<div class="actions" style="margin-top:10px"><button type="button" class="primary" id="setSave">Save settings</button></div>';
+  }
+  box.innerHTML = h;
+  const save = $('#setSave'); if (!save) return;
+  const sync = () => { save.disabled = [...box.querySelectorAll('.cf')].some(c => !c.checked) || (r.live && conf.length && ($('#cfText')?.value.trim().toUpperCase() !== 'CONFIRM')); };
+  box.querySelectorAll('.cf').forEach(c => c.onchange = sync); $('#cfText')?.addEventListener('input', sync); sync();
+  save.onclick = async () => {
+    save.disabled = true;
+    const res = await postJson('/api/settings', { values, confirmed: conf.length > 0, confirm_text: $('#cfText')?.value || '' });
+    if (res.saved) {
+      toast('✓ ' + res.message); await loadSettings();
+      const stratChanged = (res.changes || []).some(c => c.key === 'fast_sma' || c.key === 'slow_sma' || c.key === 'indices');
+      $('#setReviewBody').innerHTML = `<div class="msg ok">✓ Saved: ${esc(res.summary)}</div>` +
+        (stratChanged ? '<div class="msg w">The Test run results are from the old settings. <button type="button" id="setBt">Re-run test run now</button></div>' : '');
+      $('#setBt')?.addEventListener('click', ev => { toast('Test run started — this can take a few minutes…', 8000); act(ev.target, '/api/backtest/run', 'Running test…'); });
+      loadState();
+    } else renderReview(res, values);
+  };
 }

@@ -90,6 +90,11 @@ def run(cfg, hist, start_capital=None):
            "max_drawdown_pct": round(mdd * 100, 2), "closed_trades": len(trades),
            "win_rate_pct": round(len(wins) / len(trades) * 100, 1) if trades else None,
            "avg_hold_days": round(sum(t["days"] for t in trades) / len(trades), 1) if trades else None,
-           "symbols_tested": len(hist), "trades": trades, "open_positions": open_pos, "curve": curve}
+           "symbols_tested": len(hist),
+           "params": {"fast_sma": st["fast_sma"], "slow_sma": st["slow_sma"], "max_positions": cfg["max_positions"],
+                      "per_position_pct": cfg["per_position_pct"], "max_order_value": cfg["execution"]["max_order_value"],
+                      "indices": cfg["universe"]["indices"], "protected_excluded": len(cfg.get("protected_symbols", []))},
+           "ran_at": pd.Timestamp.now().isoformat(timespec="minutes"),
+           "trades": trades, "open_positions": open_pos, "curve": curve}
     (DATA / "backtest.json").write_text(json.dumps(res, indent=1))
     return res

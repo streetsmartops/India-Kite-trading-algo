@@ -94,6 +94,8 @@ Check your edits for mistakes with:
 .venv/bin/python -W ignore -m engine.cli settings
 ```
 
+**Easiest way:** the dashboard's **Settings** tab. It lets you change protected holdings, capital, limits, SMA lengths and index lists, checks every value, asks before risky changes, and backs up the old file. See [Runbook → 5.0](../runbook/RUNBOOK.md#50-change-settings-from-the-dashboard-easiest).
+
 Every setting is explained in **[Runbook → Settings](../runbook/RUNBOOK.md#5-settings-settingsjson)**.
 
 ## Project layout

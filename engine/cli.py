@@ -11,6 +11,9 @@
   status             print state as JSON
   chart SYMBOL       JSON chart data for the Trading view
   settings           check settings.json for mistakes and show what the algo will use
+  settings-get       JSON of the dashboard-editable settings
+  settings-set       read JSON on stdin {"values":{...},"confirmed":bool,"confirm_text":""}; check + save
+  settings-check     same input, check only (nothing saved)
   kite-check [--json] verify Kite Connect setup and that Kite is up (read-only)
 """
 import json
@@ -62,6 +65,17 @@ def main(argv=None):
     cmd = a[0] if a else "status"
     if cmd == "settings":
         sys.exit(settings_check())
+    if cmd in ("settings-get", "settings-set", "settings-check"):
+        from . import settings_editor as se
+        store.init(load_config()["starting_capital"])
+        if cmd == "settings-get":
+            print(json.dumps(se.current(), ensure_ascii=False))
+            return
+        req = json.loads(sys.stdin.read() or "{}")
+        res = (se.check(req.get("values", {})) if cmd == "settings-check"
+               else se.save(req.get("values", {}), bool(req.get("confirmed")), str(req.get("confirm_text", ""))))
+        print(json.dumps(res, ensure_ascii=False))
+        return
     cfg = load_config()
     store.init(cfg["starting_capital"])
     if cmd == "scan":

@@ -67,6 +67,24 @@ function runPyFree(args) {  // read-only commands that may run alongside a scan
   });
 }
 
+function runPyIn(args, input) {  // engine command that reads JSON on stdin (settings)
+  return new Promise((resolve) => {
+    const p = spawn(PY, ['-W', 'ignore', '-m', 'engine.cli', ...args], { cwd: ROOT });
+    let out = '';
+    p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d);
+    p.on('close', code => resolve({ ok: code === 0, out }));
+    p.stdin.end(input);
+  });
+}
+const lastJson = out => JSON.parse(out.trim().split('\n').pop());
+function readBody(req, max = 20000) {
+  return new Promise((resolve, reject) => {
+    let b = '';
+    req.on('data', d => { b += d; if (b.length > max) { reject(new Error('body too large')); req.destroy(); } });
+    req.on('end', () => resolve(b));
+  });
+}
+
 function state() {
   const m = meta(), c = cfg();
   const pos = q('SELECT * FROM positions ORDER BY entry_date');
@@ -100,6 +118,20 @@ http.createServer(async (req, res) => {
   try {
     if (req.method === 'POST' && req.headers.origin && !/^http:\/\/(localhost|127\.0\.0\.1):/.test(req.headers.origin))
       return send(res, 403, { error: 'forbidden' });
+    // Only answer requests addressed to this machine (blocks DNS-rebinding tricks from web pages)
+    if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '')) return send(res, 403, { error: 'forbidden host' });
+    if (p === '/api/settings' && req.method === 'GET') {
+      const r = await runPyFree(['settings-get']);
+      try { return send(res, 200, lastJson(r.out)); } catch { return send(res, 500, { error: r.out.slice(-500) }); }
+    }
+    if ((p === '/api/settings' || p === '/api/settings/check') && req.method === 'POST') {
+      if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'JSON only' });
+      let body;
+      try { body = JSON.parse(await readBody(req)); } catch { return send(res, 400, { error: 'bad JSON' }); }
+      const r = await runPyIn([p === '/api/settings' ? 'settings-set' : 'settings-check'], JSON.stringify(body));
+      try { return send(res, 200, lastJson(r.out)); } catch { return send(res, 500, { ok: false, errors: [r.out.slice(-500)] }); }
+    }
+    if (req.method === 'POST' && p === '/api/backtest/run') return send(res, 200, await runPy(['backtest', '3']));
     if (p === '/api/state') return send(res, 200, state());
     if (p === '/api/equity') return send(res, 200, q('SELECT * FROM equity ORDER BY ts'));
     if (p === '/api/orders') return send(res, 200, q('SELECT * FROM orders ORDER BY id DESC LIMIT 300'));

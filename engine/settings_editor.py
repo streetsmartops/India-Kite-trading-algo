@@ -1,0 +1,268 @@
+"""Read, check and save the settings a user may change from the dashboard's Settings tab.
+
+    .venv/bin/python -W ignore -m engine.cli settings-get            -> JSON for the form
+    echo '{...}' | .venv/bin/python -W ignore -m engine.cli settings-set   -> check + save
+
+The same rules apply to the dashboard and the command line. `mode` (paper/live) is deliberately
+NOT editable here: real-money trading can only be switched on by editing the file and .env.
+"""
+import json
+import os
+import re
+import shutil
+import time
+
+from . import store
+from .config import (DATA, SETTINGS_FILE, SETTINGS_TEMPLATE, load_config, live_enabled, settings_path)
+
+INDEX_OPTIONS = {
+    "NIFTY50": "Nifty 50",
+    "NIFTY100": "Nifty 100",
+    "NIFTY_MIDCAP150": "Nifty Midcap 150",
+    "NIFTY_SMALLCAP250": "Nifty Smallcap 250",
+}
+SYMBOL_RE = re.compile(r"^[A-Z0-9&_-]{1,20}$")
+ARCHIVE = DATA / "archive"
+
+# key -> (path in settings.json, label)
+FIELDS = {
+    "protected_symbols": (("protected_symbols",), "Protected holdings"),
+    "starting_capital": (("starting_capital",), "Algo capital"),
+    "max_positions": (("max_positions",), "Max positions"),
+    "max_orders_per_day": (("execution", "max_orders_per_day"), "Max orders per day"),
+    "max_order_value": (("execution", "max_order_value"), "Max order value"),
+    "fast_sma": (("strategy", "fast_sma"), "Fast SMA"),
+    "slow_sma": (("strategy", "slow_sma"), "Slow SMA"),
+    "indices": (("universe", "indices"), "Index lists"),
+}
+
+
+def _get(cfg, path):
+    for k in path:
+        cfg = cfg[k]
+    return cfg
+
+
+def _set(cfg, path, value):
+    for k in path[:-1]:
+        cfg = cfg.setdefault(k, {})
+    cfg[path[-1]] = value
+
+
+def _known_symbols():
+    try:
+        u = json.loads((DATA / "universe" / "universe.json").read_text())
+        return {s["symbol"] for s in u["symbols"]} | set(u.get("excluded", []))
+    except Exception:
+        return set()
+
+
+def _account():
+    """The algo's own money as the engine tracks it (not the Kite account)."""
+    pos = store.positions()
+    start = store.get_meta("starting_capital")
+    return {
+        "capital": (lambda v: int(v) if v == int(v) else v)(float(start)) if start is not None else None,
+        "cash": store.cash() if start is not None else None,
+        "invested": round(sum(p["qty"] * p["avg_price"] for p in pos), 2),
+        "held": sorted(p["symbol"] for p in pos),
+    }
+
+
+def current():
+    cfg = load_config()
+    vals = {k: _get(cfg, p) for k, (p, _) in FIELDS.items()}
+    file_vals = dict(vals)
+    acct = _account()
+    notes = []
+    if acct["capital"] is not None and float(vals["starting_capital"]) != acct["capital"]:
+        notes.append(
+            f"settings.json says ₹{vals['starting_capital']:,.0f}, but the algo's account is running on "
+            f"₹{acct['capital']:,.0f} (capital is only read when the account is first created). "
+            f"The form shows ₹{acct['capital']:,.0f}; saving a new amount adds or withdraws the difference.")
+        vals["starting_capital"] = acct["capital"]
+    return {
+        "values": vals,
+        "file_values": file_vals,
+        "file": settings_path().name,
+        "mode": cfg.get("mode"),
+        "live_enabled": live_enabled(cfg),
+        "account": acct,
+        "index_options": INDEX_OPTIONS,
+        "per_position_pct": cfg.get("per_position_pct"),
+        "min_history_days": cfg["strategy"].get("min_history_days", 260),
+        "notes": notes,
+    }
+
+
+def _clean(new):
+    """Coerce form input into the right types. Returns (values, errors)."""
+    out, errs = {}, []
+
+    def num(k, lo, hi, integer=True):
+        try:
+            v = float(new[k])
+            if integer and v != int(v):
+                raise ValueError
+            v = int(v) if integer else v
+        except (KeyError, TypeError, ValueError):
+            errs.append(f"{FIELDS[k][1]}: enter a whole number" if integer else f"{FIELDS[k][1]}: enter a number")
+            return
+        if not lo <= v <= hi:
+            errs.append(f"{FIELDS[k][1]} must be between {lo:,} and {hi:,}")
+            return
+        out[k] = v
+
+    num("starting_capital", 1000, 100_000_000)
+    num("max_positions", 1, 20)
+    num("max_orders_per_day", 1, 50)
+    num("max_order_value", 500, 100_000_000)
+    num("fast_sma", 2, 100)
+    num("slow_sma", 3, 200)
+
+    prot = new.get("protected_symbols", [])
+    if isinstance(prot, str):
+        prot = re.split(r"[\s,]+", prot)
+    if not isinstance(prot, list):
+        errs.append("Protected holdings must be a list of NSE symbols")
+        prot = []
+    clean = []
+    for s in prot:
+        s = str(s).strip().upper()
+        if not s:
+            continue
+        if not SYMBOL_RE.match(s):
+            errs.append(f"'{s}' is not a valid NSE symbol (letters, digits, & - _ only)")
+        elif s not in clean:
+            clean.append(s)
+    out["protected_symbols"] = clean
+
+    idx = new.get("indices", [])
+    if not isinstance(idx, list) or not idx:
+        errs.append("Pick at least one index list")
+    else:
+        bad = [i for i in idx if i not in INDEX_OPTIONS]
+        if bad:
+            errs.append("Unknown index list: " + ", ".join(map(str, bad)))
+        out["indices"] = [i for i in INDEX_OPTIONS if i in idx]  # keep a stable order
+    return out, errs
+
+
+def check(new):
+    """Validate a proposed change. Returns errors, warnings, confirmations needed and the diff."""
+    cur = current()
+    old, acct = cur["values"], cur["account"]
+    vals, errs = _clean(new)
+    warns, confirms = [], []
+    if errs:
+        return {"ok": False, "errors": errs, "warnings": [], "confirm": [], "changes": [], "values": vals}
+
+    if vals["fast_sma"] >= vals["slow_sma"]:
+        errs.append("Fast SMA must be smaller than Slow SMA")
+    if vals["slow_sma"] > cur["min_history_days"] - 10:
+        errs.append(f"Slow SMA must be at most {cur['min_history_days'] - 10} (history loaded is {cur['min_history_days']} days)")
+    if vals["max_order_value"] > vals["starting_capital"]:
+        errs.append("Max order value cannot be more than the algo capital")
+
+    per_stock = vals["starting_capital"] * (cur["per_position_pct"] or 20) / 100
+    money_changed = vals["max_order_value"] != old["max_order_value"] or vals["starting_capital"] != old["starting_capital"]
+    if not money_changed:
+        pass
+    elif vals["max_order_value"] < per_stock * 0.5:
+        warns.append(f"Max order value ₹{vals['max_order_value']:,} is well below the planned ₹{per_stock:,.0f} per stock, "
+                     "so positions will be smaller than intended.")
+    elif vals["max_order_value"] > per_stock:
+        warns.append(f"Max order value ₹{vals['max_order_value']:,} never limits anything: each buy is already capped at "
+                     f"{cur['per_position_pct']}% of equity (≈ ₹{per_stock:,.0f}).")
+
+    # Capital: the store is the source of truth; a change adds or withdraws cash.
+    if acct["capital"] is not None and vals["starting_capital"] != acct["capital"]:
+        delta = vals["starting_capital"] - acct["capital"]
+        if acct["cash"] + delta < 0:
+            errs.append(f"Can't lower capital by ₹{-delta:,.0f}: only ₹{acct['cash']:,.0f} is uninvested cash "
+                        f"(₹{acct['invested']:,.0f} is in open positions). The lowest possible now is "
+                        f"₹{acct['capital'] - acct['cash']:,.0f}.")
+        else:
+            warns.append(f"{'Adds' if delta > 0 else 'Withdraws'} ₹{abs(delta):,.0f} {'to' if delta > 0 else 'from'} the algo's cash "
+                         f"(₹{acct['cash']:,.0f} → ₹{acct['cash'] + delta:,.0f}).")
+            if cur["mode"] == "live":
+                warns.append("Live mode: make sure your Kite account actually has this much free cash.")
+
+    if vals["max_positions"] < len(acct["held"]):
+        warns.append(f"The algo holds {len(acct['held'])} stocks. Nothing is sold; it simply buys nothing new "
+                     f"until fewer than {vals['max_positions']} remain.")
+
+    if vals["fast_sma"] != old["fast_sma"] or vals["slow_sma"] != old["slow_sma"]:
+        warns.append("New SMA lengths apply to future buys only. The saved Test run results are now out of date — "
+                     "click 'Re-run test run' to see how the new rule would have done.")
+
+    if vals["indices"] != old["indices"]:
+        warns.append("The stock list is rebuilt at the next scan (needs internet). Stocks the algo already holds "
+                     "keep their 52-week-high sell rule even if their index is removed.")
+
+    added = [s for s in vals["protected_symbols"] if s not in old["protected_symbols"]]
+    removed = [s for s in old["protected_symbols"] if s not in vals["protected_symbols"]]
+    known = _known_symbols()
+    for s in added:
+        if known and s not in known:
+            warns.append(f"{s} isn't in the scanned index lists. That's fine if it's outside them — but check the spelling.")
+        if s in acct["held"]:
+            confirms.append(f"The algo currently holds {s}. Protecting it means the algo will NEVER sell it, "
+                            "not even at its 52-week high.")
+    for s in removed:
+        confirms.append(f"Removing {s} from protection: the algo may BUY {s} on a crossover and later sell those "
+                        "algo-bought shares. (It never sells shares it didn't buy.)")
+
+    risk_up = (vals["starting_capital"] > old["starting_capital"] or vals["max_positions"] > old["max_positions"]
+               or vals["max_orders_per_day"] > old["max_orders_per_day"]
+               or vals["max_order_value"] > old["max_order_value"] or bool(removed))
+    if cur["mode"] == "live" and risk_up:
+        confirms.append("You are in LIVE mode and this change lets the algo put more real money at risk.")
+
+    changes = []
+    fv = cur["file_values"]  # diff against what is in the file, so a hand-edited capital is reconciled too
+    for k, (_, label) in FIELDS.items():
+        if vals.get(k) != fv.get(k) or vals.get(k) != old.get(k):
+            ch = {"key": k, "label": label, "from": old.get(k), "to": vals.get(k)}
+            if k == "starting_capital" and vals[k] == old[k]:
+                ch["note"] = f"settings.json is corrected from ₹{fv[k]:,} to match the algo's account"
+            changes.append(ch)
+    return {"ok": not errs, "errors": errs, "warnings": warns, "confirm": confirms, "changes": changes,
+            "values": vals, "live": cur["mode"] == "live"}
+
+
+def save(new, confirmed=False, confirm_text=""):
+    res = check(new)
+    if not res["ok"]:
+        return res
+    if not res["changes"]:
+        return {**res, "saved": False, "message": "Nothing changed."}
+    if res["confirm"] and not confirmed:
+        return {**res, "ok": False, "needs_confirm": True}
+    if res["live"] and res["confirm"] and confirm_text.strip().upper() != "CONFIRM":
+        return {**res, "ok": False, "needs_confirm": True, "errors": ["Type CONFIRM to save a live-mode change"]}
+
+    src = settings_path()
+    raw = json.loads(src.read_text())          # keeps _help notes and every other setting
+    if src == SETTINGS_TEMPLATE:
+        raw = json.loads(SETTINGS_TEMPLATE.read_text())
+    for k, (path, _) in FIELDS.items():
+        _set(raw, path, res["values"][k])
+
+    ARCHIVE.mkdir(parents=True, exist_ok=True)
+    if src != SETTINGS_TEMPLATE:
+        shutil.copy2(src, ARCHIVE / f"{src.stem}-{time.strftime('%Y%m%d-%H%M%S')}.json")
+    tmp = SETTINGS_FILE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(raw, indent=2, ensure_ascii=False) + "\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, SETTINGS_FILE)              # atomic: the engine never sees a half-written file
+
+    cap = next((c for c in res["changes"] if c["key"] == "starting_capital"), None)
+    if cap and store.get_meta("starting_capital") is not None:
+        store.adjust_capital(res["values"]["starting_capital"])
+
+    def fmt(v):
+        return ", ".join(v) if isinstance(v, list) else f"{v:,}" if isinstance(v, (int, float)) else str(v)
+    summary = "; ".join(f"{c['label']} {fmt(c['from']) or '—'} → {fmt(c['to']) or '—'}" for c in res["changes"])
+    store.log("Settings changed from dashboard: " + summary)
+    return {**res, "saved": True, "message": "Saved. Applies at the next scan (within 5 minutes).", "summary": summary}

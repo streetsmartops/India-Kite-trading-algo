@@ -78,6 +78,8 @@ TextEdit opens. Change only these values if you want to, then save with **⌘ + 
 
 Leave `"mode": "paper"` for now.
 
+> **Easier after install:** once the dashboard is running (step 8), you can change these and more on the dashboard's **Settings** tab instead of editing the file: protected holdings, capital, limits, SMA lengths and index lists. See [Runbook → 5.0](../runbook/RUNBOOK.md#50-change-settings-from-the-dashboard-easiest).
+
 > **Tips**
 > - `settings.json` is **your private copy**. The `settings.template.json` next to it is the untouched template. Don't edit that one.
 > - Lines starting with `"_help…"` are explanations; the algo ignores them.
