@@ -105,6 +105,7 @@ class KiteBroker:
                                 order_type=k.ORDER_TYPE_LIMIT, price=px, validity=k.VALIDITY_DAY, tag=TAG)
         except Exception as e:
             self._reject(sym, side, qty, px, f"{reason} | place failed: {e}")
+            self.last_error = f"Kite refused the order: {e}"
             return False
         for _ in range(30):  # wait up to ~60s for fill
             time.sleep(2)
@@ -116,12 +117,14 @@ class KiteBroker:
                 return _book_fill("live", sym, side, filled, px, fill, reason, oid, h52)
             if st in ("REJECTED", "CANCELLED"):
                 self._reject(sym, side, qty, px, f"{reason} | {st}: {hist[-1].get('status_message')}", oid)
+                self.last_error = f"order {st.lower()}: {hist[-1].get('status_message')}"
                 return False
         try:
             k.cancel_order(k.VARIETY_REGULAR, oid)
         except Exception:
             pass
         self._reject(sym, side, qty, px, f"{reason} | not filled in 60s, cancelled", oid)
+        self.last_error = f"{sym} not filled in 60s, cancelled"
         return False
 
     def _reject(self, sym, side, qty, px, why, oid=""):

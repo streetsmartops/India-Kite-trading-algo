@@ -106,10 +106,14 @@ def signal_seen(sym, signal_date):
                          (sym, signal_date)).fetchone() is not None
 
 
-def orders_today():
+def orders_today(include_rejected=False):
+    """Orders today. include_rejected=True counts every order sent (used for the buy cap, so a broker
+    that keeps refusing orders can't be hammered); sells use the accepted count so failed buys never
+    block an exit."""
     d = now_ist().date().isoformat()
+    q = "SELECT COUNT(*) n FROM orders WHERE ts LIKE ?" + ("" if include_rejected else " AND status!='REJECTED'")
     with conn() as c:
-        return c.execute("SELECT COUNT(*) n FROM orders WHERE ts LIKE ? AND status!='REJECTED'", (d + "%",)).fetchone()["n"]
+        return c.execute(q, (d + "%",)).fetchone()["n"]
 
 
 def snapshot_equity():

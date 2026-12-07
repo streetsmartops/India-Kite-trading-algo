@@ -111,6 +111,7 @@ No. Anything listed in `protected_symbols` in `settings.json` is never bought or
 
 | You see | Do this |
 |---|---|
+| Yellow **Buys stopped: order refused** badge | Kite refused a buy. Hover over the badge for the reason. The most common one is "No IPs configured": add your IP in the Kite developer console ([Kite setup](../kite-setup/KITE_CONNECT_SETUP.md)). The algo tries again every 15 minutes |
 | Yellow **Buys stopped: no margin** badge | Not an error. All the money is in use, so the algo only sells for now. It starts buying again by itself when money is free (after a sale, or when you add funds in Kite) |
 | Dashboard won't open | Restart the Mac, then double-click **Kite SMA Algo India** again |
 | "⚠ Kite login failed" | Try **Log in to Kite** again. If it keeps failing, see [Kite setup → Troubleshooting](../kite-setup/KITE_CONNECT_SETUP.md#part-9-troubleshooting) |

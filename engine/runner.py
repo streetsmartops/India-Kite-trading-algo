@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 from . import store
 from .broker import PaperBroker, KiteBroker
-from .config import KILL_SWITCH, live_enabled, protected_symbols
+from .config import KILL_SWITCH, live_enabled, load_config, protected_symbols
 from .data import get_source, daily_history, KiteData
 from .market_hours import now_ist, is_trading_day, is_market_open, in_window, IST, CLOSE, OPEN
 from .strategy import evaluate_entry, find_crossover, high_52w, should_exit
@@ -29,10 +29,14 @@ def _last_signal(sym, date):
         return dict(r) if r else None
 
 
-def _block_buys(why, skipped):
-    """No money left for new buys: log it, show it on the dashboard, notify once a day. Sells still run."""
+BUY_RETRY_MINUTES = 15  # after a failed buy, wait this long before sending buy orders again
+
+
+def _block_buys(why, skipped, kind="margin"):
+    """Buys stopped (no money, or the broker refused an order): log it, show it on the dashboard,
+    notify once a day. Sells still run."""
     prev = store.get_meta("buy_block", "")
-    store.set_meta("buy_block", json.dumps({"why": why, "at": now_ist().isoformat(timespec="minutes")}))
+    store.set_meta("buy_block", json.dumps({"why": why, "kind": kind, "at": now_ist().isoformat(timespec="minutes")}))
     if not prev:  # log when buys first stop, not on every 5-minute scan
         store.log(f"No new buys - {why}. {skipped} verified signal(s) skipped; sells continue.", "WARN")
     today = now_ist().date().isoformat()
@@ -85,7 +89,7 @@ def cycle(cfg, force=False):
                       (ltp, h52, now_ist().isoformat(), sym))
         reason = should_exit(p, ltp, h52, cfg)
         if reason and broker and not paused:
-            if store.orders_today() < cfg["execution"]["max_orders_per_day"]:
+            if store.orders_today() < cfg["execution"]["max_orders_per_day"]:  # accepted orders only: exits first
                 broker.sell(sym, p["qty"], ltp, reason)
 
     # ---- entries: verified SMA crossover ------------------------------------
@@ -114,7 +118,13 @@ def cycle(cfg, force=False):
         sigs.sort(key=lambda x: x["spread_pct"], reverse=True)
         n_verified = len(sigs)
         equity = store.snapshot_equity()
-        funds, blocked = None, False
+        funds, blocked, note = None, False, ""
+        retry_at = store.get_meta("buy_retry_after", "")
+        if sigs and slots <= 0:
+            note = f" (no free slots: {len(pos)}/{cfg['max_positions']} positions held)"
+        elif sigs and retry_at and now_ist().isoformat() < retry_at:
+            note = f" (buys on hold until {retry_at[11:16]} after a failed order)"
+            blocked, sigs = True, []
         if sigs and slots > 0:
             raw = broker.available_funds()
             funds = None if raw is None else raw - float(ex.get("margin_reserve", 0) or 0)
@@ -126,8 +136,8 @@ def cycle(cfg, force=False):
         for sig in sigs:
             if slots <= 0:
                 break
-            if store.orders_today() >= ex["max_orders_per_day"]:
-                store.log("Daily order cap reached.", "WARN")
+            if store.orders_today(include_rejected=True) >= ex["max_orders_per_day"]:
+                note = f" (daily order cap {ex['max_orders_per_day']} reached, rejected orders included)"
                 break
             ltp = sig["ltp"] or sig["close"]
             cap = min(equity * cfg["per_position_pct"] / 100, ex["max_order_value"])
@@ -145,6 +155,14 @@ def cycle(cfg, force=False):
                             f"SMA{fast}/{slow} cross {sig['date']} verified ({len(sig['checks'])} checks)", sig["high_52w"])
             sig["action"] = "BUY" if ok else "BUY_FAILED"
             store.record_signal(sig["symbol"], sig)
+            if not ok:  # stop here: don't fire the rest of the list at a broker that is refusing orders
+                why = getattr(broker, "last_error", "") or f"buy of {sig['symbol']} failed"
+                until = (now_ist() + timedelta(minutes=BUY_RETRY_MINUTES)).isoformat(timespec="seconds")
+                store.set_meta("buy_retry_after", until)
+                _block_buys(f"{why} - next try at {until[11:16]}", len(sigs) - sigs.index(sig) - 1, kind="rejected")
+                note = f" (stopped after a failed order; retry at {until[11:16]})"
+                blocked = True
+                break
             if ok:
                 with store.conn() as c:
                     c.execute("UPDATE positions SET cap_class=? WHERE symbol=?",
@@ -152,11 +170,11 @@ def cycle(cfg, force=False):
                 slots -= 1
                 bought += 1
                 funds -= qty * ltp * broker.cost_factor
-        store.log(f"Scan: {len(cands)} crossover candidates, {n_verified} verified, {bought} bought.")
+        store.log(f"Scan: {len(cands)} crossover candidates, {n_verified} verified, {bought} bought{note}.")
         if not blocked and funds is not None:
             if store.get_meta("buy_block", ""):
-                store.log("Money available again - buys resumed.")
-            store.set_meta("buy_block", "")  # money was available this scan
+                store.log("Buys resumed.")
+            store.set_meta("buy_block", "")  # money was available and no order failed this scan
 
     eq = store.snapshot_equity()
     store.set_meta("last_cycle", now_ist().isoformat(timespec="seconds"))
@@ -184,6 +202,10 @@ def run_day(cfg):
     interval = cfg["execution"]["scan_interval_minutes"] * 60
     while now_ist() < close_dt:
         try:
+            try:  # pick up Settings-tab changes at every scan, as the dashboard promises
+                cfg = load_config()
+            except Exception as e:  # half-edited or broken file: keep the last good settings
+                store.log(f"settings.json could not be read ({e}); using the previous settings.", "WARN")
             if is_market_open():
                 cycle(cfg)
         except Exception as e:

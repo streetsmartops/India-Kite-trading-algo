@@ -105,7 +105,7 @@ Buttons:
    - Redirect URL: `http://127.0.0.1:5006/api/kite/callback`
    - Note the API key and secret. Historical data may need the paid Kite Connect plan; without it, candles come from Yahoo and only live prices and orders use Kite.
 2. **Credentials:** `cp .env.example .env`, then fill `KITE_API_KEY` and `KITE_API_SECRET`. `.env` is git-ignored. Never commit it.
-3. **Static IP:** if Zerodha requires a registered static IP for API orders on your account, register it in the Kite developer console.
+3. **Static IP (required):** Kite refuses API orders from an app with no allowed IP ("No IPs configured for this app"). Add your public IP in the Kite developer console → your app. **Test Kite** shows this Mac's current IP. A home connection's IP can change, so a fixed IP from your provider is the reliable setup.
 4. **Enable DDPI** in Console so sell orders don't need a TPIN each time.
 5. **Fund the account:** keep at least the algo capital (default ₹20,000) as free cash in Kite. It only ever sells shares it bought itself, which it tracks in `data/algo.db`.
 6. **Protect core holdings:** list them in `protected_symbols`.
@@ -121,6 +121,9 @@ To go back to paper: set `"mode": "paper"`, or clear `KITE_LIVE_CONFIRM`. Either
 - CNC delivery **LIMIT** orders at last price ±0.5%, rounded to the instrument's tick size. They're tagged `smaalgo`, so you can filter them in Kite.
 - If an order isn't filled within 60 s, it's cancelled and logged as `REJECTED` with the reason.
 - Guards: `max_orders_per_day` (10) and `max_order_value` (₹15,000).
+- **The daily cap counts every buy order sent, rejected ones included,** so a broker that keeps refusing orders can't be hammered. Sells count only accepted orders, so failed buys never block an exit.
+- **If a buy fails** (refused by Kite, rejected, or not filled in 60 s), the algo stops buying for that scan and waits **15 minutes** before trying again. The dashboard shows **Buys stopped: order refused** (hover for Kite's message), and the Engine log says when the next try is. Sells continue.
+- Settings saved on the Settings tab are picked up at the next 5-minute scan, without restarting the engine.
 - **Margin check.** Before buying, the algo works out the money it may spend: the smaller of its own uninvested cash and the **free equity margin in your Kite account**, minus `margin_reserve`.
   - When that can't buy even one share, buying stops for the scan.
   - If Kite's margin can't be read (network or API error), no buys are made that scan.
@@ -278,7 +281,7 @@ If you already own shares that the algo must **never buy or sell**, list them in
 | `execution.limit_buffer_pct` | `0.5` | Limit price = last price ± this % |
 | `execution.entry_window_ist` | `["09:20", "15:15"]` | When new buys are allowed. Sells can happen all session |
 | `execution.scan_interval_minutes` | `5` | Minutes between scans |
-| `execution.max_orders_per_day` | `10` | Safety cap |
+| `execution.max_orders_per_day` | `10` | Safety cap. Buys count every order sent, rejected ones included; sells count accepted orders only |
 | `execution.max_order_value` | `15000` | Safety cap per order, in ₹ |
 | `execution.margin_reserve` | `0` | Rupees always left untouched. When the free money minus this reserve can't buy one share, the algo **stops buying** (see the margin check below). Optional: if it's missing, 0 is used |
 | `execution.stop_loss_pct` | `null` | `null` = off (the original rules). e.g. `15` sells after a 15% fall from entry |
@@ -328,6 +331,10 @@ PY login-url             # print Kite login URL
 | Login redirect fails | The redirect URL in the Kite developer console must be exactly `http://127.0.0.1:5006/api/kite/callback` |
 | Badge shows "LIVE (monitor only)" | `mode` is live, but either `KITE_LIVE_CONFIRM` isn't set exactly or you're not logged in |
 | Orders `REJECTED` | Read the reason in the **Orders** tab. Common causes: insufficient funds, static IP not registered, price outside the circuit band |
+| `No IPs configured for this app` | Add your public IP (shown by **Test Kite**) to your app in the Kite developer console. Buys retry by themselves every 15 minutes |
+| Yellow **Buys stopped: order refused** badge | A buy failed. Hover for Kite's message. Buying pauses for 15 minutes and then retries; sells continue |
+| Scan says "0 bought (no free slots: 5/5 positions held)" | Normal: all position slots are full. New buys start when a position sells, or raise **Max positions** |
+| Scan says "daily order cap … reached" | Today's order cap is used up (rejected orders count). Buys restart tomorrow, or raise **Max orders per day** |
 | "Kite permission/insufficient" in log | No historical-data entitlement. Candles fall back to Yahoo automatically |
 | Yahoo errors / 429 | Rate limited. The next cycle retries; the day's candles are cached in `data/cache/` |
 | `settings.json is not valid JSON` | Run `PY settings`. It shows the line with the mistake, usually a missing or extra comma |

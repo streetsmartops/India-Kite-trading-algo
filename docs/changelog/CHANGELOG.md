@@ -18,6 +18,15 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.10.1] - 2026-12-07
+### Fixed
+- **Failed buys no longer flood Kite.** Before, when Kite refused orders (e.g. "No IPs configured for this app"), every 5-minute scan sent one order per verified signal, 12+ at a time. Now the first failed buy stops buying for that scan, and buys wait **15 minutes** before retrying. The dashboard shows **Buys stopped: order refused** with Kite's message, and the Engine log shows the next try time. Sells are not affected.
+- **The daily order cap counts rejected buy orders.** Before, only accepted orders counted, so 34 orders were sent on a day capped at 10. Sells still count accepted orders only, so failed buys can never block an exit.
+- **Settings changes reach the running engine at the next scan.** Before, the all-day loop read `settings.json` once at 09:10 and ignored Settings-tab changes until the next day, while manual scans used the new values. A broken file keeps the last good settings and logs a warning.
+- **Skipped buys say why.** The scan line now ends with the reason, e.g. "0 bought (no free slots: 5/5 positions held)", "(buys on hold until 12:00 after a failed order)" or "(daily order cap 10 reached…)".
+### Docs
+- Static IP is now listed as required in the go-live steps, plus troubleshooting rows for the new messages.
+
 ## [1.10.0] - 2026-12-07
 ### Changed
 - **Default algo capital is now ₹20,000** (was ₹50,000) for new installs: `settings.template.json`, the docs and the AI prompt. With 5 positions at 20% each, a buy is about ₹4,000.
