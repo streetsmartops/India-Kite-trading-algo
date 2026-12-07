@@ -17,8 +17,8 @@ cd ~/kite-sma-algo        # or wherever you cloned the project
 |---|---|
 | Python env | `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` |
 | Settings | Created automatically by the installer as `settings.json`. Defaults: ₹20,000 capital, 5 positions, Nifty 50 universe. Change them on the dashboard's Settings tab (see [section 5](#5-settings-settingsjson)) |
-| Node | Node ≥ 22.5 is required (for built-in `node:sqlite`). Check with `node --version` |
-| Install services | `./scripts/install_mac.sh` |
+| Node | Node ≥ 22.13 is required (for built-in `node:sqlite`). Check with `node --version` |
+| Install services | Mac: `./scripts/install_mac.sh` · Ubuntu/Linux: `./scripts/install_ubuntu.sh` (see [1.1](#11-ubuntu--linux)) |
 | Verify | `launchctl list \| grep kitesmaalgo.india` shows `…india.dashboard` (with a PID) and `…india.engine` |
 | Open dashboard | Double-click **Kite SMA Algo India** in your home folder's *Applications*, or open http://localhost:5006 |
 
@@ -30,6 +30,21 @@ What the installer creates:
 | `com.kitesmaalgo.india.dashboard` | Keeps the dashboard server running on **127.0.0.1:5006** |
 
 The plist files are in `~/Library/LaunchAgents/`.
+
+### 1.1 Ubuntu / Linux
+
+`./scripts/install_ubuntu.sh` does the same job with **systemd user services**. It also creates `.venv`, installs the Python libraries and `python3-venv` if missing (asks for your password once), and checks for Node 22.13+. Ubuntu's own `nodejs` package is too old: install Node 22 LTS from nodejs.org or with nvm first. Preview without changing anything: `./scripts/install_ubuntu.sh --dry-run`.
+
+| systemd unit (user) | What it does |
+|---|---|
+| `kitesmaalgo-india-engine.timer` | Starts `kitesmaalgo-india-engine.service` (`run-day`) at **09:10 Asia/Kolkata, Mon–Fri**, whatever the machine's time zone. If the machine was off at 09:10, it starts at boot. Sleep is blocked with `systemd-inhibit` while it runs (when the user is allowed to) |
+| `kitesmaalgo-india-dashboard.service` | Keeps the dashboard on **127.0.0.1:5006**, restarting it if it stops |
+
+- Unit files: `~/.config/systemd/user/`. App-menu launcher: **Kite SMA Algo India**.
+- **Lingering** is turned on (`loginctl enable-linger`), so the services run after logout and at boot without a login.
+- Verify: `systemctl --user list-timers kitesmaalgo-india-engine.timer` shows the next run, and `systemctl --user status kitesmaalgo-india-dashboard` shows `active (running)`.
+- **Headless server:** the dashboard only listens on the server itself. From your laptop run `ssh -L 5006:localhost:5006 <server>` and open http://localhost:5006. Kite login works through the same tunnel because the redirect URL is `http://127.0.0.1:5006/api/kite/callback`.
+- **Static IP:** live orders come from the server's public IP, so register **that** IP in the Kite developer console. **Test Kite** shows it.
 
 ## 2. Daily operation: what to do at 9 AM on market days
 
@@ -209,7 +224,7 @@ The rest of this section is for editing the file directly.
 | **`settings.template.json`** | ✅ Yes | The shared **template**, with safe defaults and built-in help notes. `protected_symbols` is empty (`[]`) | ❌ No. Leave it as the reference copy |
 | **`settings.json`** | ❌ No (git-ignored, private) | **Your** settings. The algo reads this file. **Your protected holdings live here** | ✅ Yes. This is the only settings file you edit |
 
-- `settings.json` is created automatically from the template the first time you run `./scripts/install_mac.sh`. You can also create it yourself: `cp settings.template.json settings.json`.
+- `settings.json` is created automatically from the template the first time you run `./scripts/install_mac.sh` or `./scripts/install_ubuntu.sh`. You can also create it yourself: `cp settings.template.json settings.json`.
 - Because `settings.json` is git-ignored, your holdings, capital and mode are **never uploaded** to GitHub.
 - Older installs used the name `config.json`. The installer renames it to `settings.json` automatically, and the algo still reads `config.json` if `settings.json` doesn't exist.
 - Your API key and secret do **not** go in this file. They go in `.env` ([Kite Connect setup](../kite-setup/KITE_CONNECT_SETUP.md)).
@@ -325,8 +340,9 @@ PY login-url             # print Kite login URL
 | Symptom | Check / fix |
 |---|---|
 | Yellow **Buys stopped: no margin** badge | The money is used up. Hover over the badge for details. Buying resumes by itself when a position is sold or you add funds in Kite. To keep some cash aside, set `execution.margin_reserve` |
-| Dashboard won't open | `launchctl kickstart -k gui/$(id -u)/com.kitesmaalgo.india.dashboard`; check `logs/dashboard.err.log` |
-| No scans today | Is it a holiday in `data/holidays.json`? Was the Mac asleep or off at 09:10? See `logs/engine.log`. Start by hand: `launchctl kickstart gui/$(id -u)/com.kitesmaalgo.india.engine` |
+| Dashboard won't open | Mac: `launchctl kickstart -k gui/$(id -u)/com.kitesmaalgo.india.dashboard`. Linux: `systemctl --user restart kitesmaalgo-india-dashboard`. Then check `logs/dashboard.err.log` |
+| No scans today | Is it a holiday in `data/holidays.json`? Was the Mac asleep or off at 09:10? See `logs/engine.log`. Start by hand: Mac `launchctl kickstart gui/$(id -u)/com.kitesmaalgo.india.engine`, Linux `systemctl --user start kitesmaalgo-india-engine` |
+| Linux: services stop when I log out | Lingering is off. Run `sudo loginctl enable-linger $USER` |
 | "Kite not logged in today" | Click **Log in to Kite**. Tokens expire ~6 AM daily |
 | Login redirect fails | The redirect URL in the Kite developer console must be exactly `http://127.0.0.1:5006/api/kite/callback` |
 | Badge shows "LIVE (monitor only)" | `mode` is live, but either `KITE_LIVE_CONFIRM` isn't set exactly or you're not logged in |
@@ -345,7 +361,7 @@ PY login-url             # print Kite login URL
 ## 9. Emergency stop
 
 1. Click **Pause** in the dashboard (or run `PY pause`). No new orders are placed.
-2. To stop the engine completely: `launchctl bootout gui/$(id -u)/com.kitesmaalgo.india.engine`
+2. To stop the engine completely: Mac `launchctl bootout gui/$(id -u)/com.kitesmaalgo.india.engine`; Linux `systemctl --user stop kitesmaalgo-india-engine` (add `systemctl --user disable --now kitesmaalgo-india-engine.timer` to stop future days)
 3. Open positions stay in your Kite holdings. Exit them manually in Kite if needed, and they'll stop being tracked once sold.
 
 ## 10. Versions and releases
@@ -353,10 +369,11 @@ PY login-url             # print Kite login URL
 - Current version: the `VERSION` file at the repo root, also shown in the dashboard header.
 - What changed in each version: [docs/changelog/CHANGELOG.md](../changelog/CHANGELOG.md).
 - Releasing a change: `./scripts/release.sh patch|minor|major "summary"`, then `git push --follow-tags`.
-- Updating your install to the latest version: `git pull`, then `./scripts/install_mac.sh`. Your `settings.json`, `.env` and `data/` are kept.
+- Updating your install to the latest version: `git pull`, then `./scripts/install_mac.sh` (Linux: `./scripts/install_ubuntu.sh`). Your `settings.json`, `.env` and `data/` are kept.
 
 ## 11. Uninstall
 
 ```bash
-./scripts/uninstall_mac.sh     # removes launchd jobs + the .app; keeps data/
+./scripts/uninstall_mac.sh     # Mac: removes launchd jobs + the .app; keeps data/
+./scripts/uninstall_ubuntu.sh  # Linux: removes the systemd units + launcher; keeps data/
 ```

@@ -18,6 +18,13 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.11.0] - 2026-12-07
+### Added
+- **Ubuntu/Linux installer: `scripts/install_ubuntu.sh`** (and `uninstall_ubuntu.sh`). It sets up the same things as the Mac installer, as systemd user services: the engine timer at 09:10 Asia/Kolkata Mon–Fri (runs at boot if the machine was off), the always-on dashboard on 127.0.0.1:5006, and an app-menu launcher. It also creates `.venv`, installs the Python libraries, checks for Node 22.13+, blocks sleep during the trading day where allowed, and turns on lingering so the services run without a login. `--dry-run` prints the unit files and changes nothing. Runbook section 1.1 covers headless servers (SSH tunnel for the dashboard and Kite login, register the server's IP with Kite).
+### Changed
+- Engine pop-up notifications use `notify-send` on Linux desktops (macOS unchanged).
+- Docs say Node 22.13+ (the first version with `node:sqlite` available without a flag).
+
 ## [1.10.1] - 2026-12-07
 ### Fixed
 - **Failed buys no longer flood Kite.** Before, when Kite refused orders (e.g. "No IPs configured for this app"), every 5-minute scan sent one order per verified signal, 12+ at a time. Now the first failed buy stops buying for that scan, and buys wait **15 minutes** before retrying. The dashboard shows **Buys stopped: order refused** with Kite's message, and the Engine log shows the next try time. Sells are not affected.

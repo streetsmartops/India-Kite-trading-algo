@@ -40,7 +40,7 @@ Check them:
 python3 --version && node --version && git --version
 ```
 
-✅ You should see three version numbers. Node must be **22.5 or newer**.
+✅ You should see three version numbers. Node must be **22.13 or newer**.
 
 ## 3. Download the project
 
@@ -116,6 +116,8 @@ This replays the rules over the last 3 years on about 500 stocks. It takes about
 ./scripts/install_mac.sh
 ```
 
+> **On Ubuntu Linux instead of a Mac?** Run `./scripts/install_ubuntu.sh`. It sets up the same schedule and dashboard with systemd and adds an app-menu launcher. You need Node 22.13+ first (from nodejs.org or nvm; Ubuntu's own `nodejs` is too old). Details: [Runbook → Ubuntu / Linux](../runbook/RUNBOOK.md#11-ubuntu--linux).
+
 ✅ The last line reads `Installed. Engine runs Mon-Fri 09:10 IST. Dashboard: http://localhost:5006 …`
 
 You now have:
@@ -156,7 +158,7 @@ The algo only runs while the Mac is **on, awake and connected**, 09:15–15:30 I
 ## Uninstall
 
 ```bash
-./scripts/uninstall_mac.sh
+./scripts/uninstall_mac.sh      # on Linux: ./scripts/uninstall_ubuntu.sh
 ```
 
 Then delete the folder if you want everything gone.

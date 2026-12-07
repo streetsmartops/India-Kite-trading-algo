@@ -1,7 +1,9 @@
 """One scan cycle + the all-day loop launchd starts on weekdays."""
 import json
 import math
+import shutil
 import subprocess
+import sys
 import time
 import traceback
 from datetime import datetime, timedelta
@@ -16,8 +18,12 @@ from .universe import build_universe, cap_classes
 
 
 def notify(title, msg):
+    """Desktop pop-up: macOS Notification Center, or notify-send on a Linux desktop. Best effort."""
     try:
-        subprocess.run(["osascript", "-e", f'display notification "{msg}" with title "{title}"'], timeout=5)
+        if sys.platform == "darwin":
+            subprocess.run(["osascript", "-e", f'display notification "{msg}" with title "{title}"'], timeout=5)
+        elif shutil.which("notify-send"):
+            subprocess.run(["notify-send", title, msg], timeout=5)
     except Exception:
         pass
 

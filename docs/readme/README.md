@@ -35,6 +35,7 @@ cp settings.template.json settings.json     # your private settings: capital, pr
 .venv/bin/python -W ignore -m engine.cli backtest 3
 .venv/bin/python -W ignore -m engine.cli scan --force
 ./scripts/install_mac.sh                    # scheduler + dashboard + Mac app
+# Linux: ./scripts/install_ubuntu.sh         # systemd timer + dashboard + launcher
 open http://localhost:5006
 ```
 
@@ -111,7 +112,7 @@ settings.json          YOUR settings: mode, capital, protected holdings (created
 .env.example           Kite API key/secret + live confirmation (copy to .env, git-ignored)
 engine/                Python engine (cli.py is the entry point)
 dashboard/             Node.js dashboard (server.js + public/)
-scripts/               install_mac.sh / uninstall_mac.sh (launchd + .app)
+scripts/               install_mac.sh / uninstall_mac.sh (launchd + .app), install_ubuntu.sh / uninstall_ubuntu.sh (systemd)
 docs/readme/            project overview + beginner guide
 docs/kite-setup/        Kite Connect developer account, app, keys, health check
 docs/runbook/           day-to-day operations

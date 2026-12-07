@@ -25,7 +25,7 @@ MY SETTINGS:
   - mode: paper   (do NOT switch to live; I will do that myself later)
 
 DO THIS, IN ORDER, confirming each step worked before moving on:
-1. Check that Homebrew, Python 3.9+, Node.js 22.5+ and git are installed. Install anything missing
+1. Check that Homebrew, Python 3.9+, Node.js 22.13+ and git are installed. Install anything missing
    with Homebrew, telling me what you are installing.
 2. Clone the repository into the install folder.
 3. Create a Python virtual environment in .venv and install requirements.txt.
@@ -37,7 +37,7 @@ DO THIS, IN ORDER, confirming each step worked before moving on:
 6. Run one paper scan:  .venv/bin/python -W ignore -m engine.cli scan --force
    Then tell me what it found and which paper trades it made. Confirm that none of my
    protected holdings were bought or sold.
-7. Install the weekday scheduler, the dashboard service and the Mac app:  ./scripts/install_mac.sh
+7. Install the weekday scheduler, the dashboard service and the Mac app:  ./scripts/install_mac.sh  (on Ubuntu/Linux: ./scripts/install_ubuntu.sh)
    Confirm the dashboard answers at http://localhost:5006 and open it for me.
    Run the read-only Kite health check (.venv/bin/python -W ignore -m engine.cli kite-check)
    and explain each line; before Kite is configured, the expected result is "not connected yet".

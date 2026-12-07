@@ -2,7 +2,7 @@
 
 **Version:** see [`VERSION`](VERSION) · [Changelog](docs/changelog/CHANGELOG.md)
 
-An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on weekdays during Indian market hours. It comes with a local dashboard, a Trading view, weekly reports and a historical test run.
+An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac (or an Ubuntu/Linux machine) on weekdays during Indian market hours. It comes with a local dashboard, a Trading view, weekly reports and a historical test run.
 
 - **Buy:** the 6-day SMA crosses above the 30-day SMA on a completed daily candle, and the signal passes 9 verification checks.
 - **Sell:** the price reaches the stock's 52-week high, **or** a profit target set by company size: large cap +4.98%, mid cap +9.98%, small cap +19.98% over the buy price.
@@ -54,6 +54,7 @@ cp settings.template.json settings.json                  # your private settings
 .venv/bin/python -W ignore -m engine.cli backtest 3      # historical test run
 .venv/bin/python -W ignore -m engine.cli scan --force    # one paper scan
 ./scripts/install_mac.sh                                 # scheduler + dashboard + Mac app
+# on Ubuntu/Linux instead: ./scripts/install_ubuntu.sh   # systemd timer + dashboard + launcher
 .venv/bin/python -W ignore -m engine.cli kite-check      # is Kite up and connected?
 open http://localhost:5006
 ```
