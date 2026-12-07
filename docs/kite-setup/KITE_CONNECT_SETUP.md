@@ -33,7 +33,7 @@ Tick every row before continuing.
 | ☐ | Active Zerodha **trading + demat** account | You can log in at https://kite.zerodha.com |
 | ☐ | Your **Kite user ID** (Client ID), e.g. `AB1234` | Shown top-right in Kite, or in your Zerodha welcome email |
 | ☐ | **2-factor login (TOTP)** set up | Kite → your ID (top right) → *My profile* → *Password & Security* |
-| ☐ | **Free cash** at least equal to the algo's capital (default ₹50,000) | Kite → *Funds* → *Equity* → available margin |
+| ☐ | **Free cash** at least equal to the algo's capital (default ₹20,000) | Kite → *Funds* → *Equity* → available margin |
 | ☐ | The algo is installed and the dashboard opens | http://localhost:5006 shows the **PAPER trading** badge |
 
 ---
@@ -224,7 +224,7 @@ Kite Connect health check — 2026-12-07T09:05:12+05:30
 ✅ api_key_secret       API key set (a1b2…h8), secret set (32 chars)
 ✅ access_token         token from 2026-12-07 (valid today)
 ✅ profile              logged in as AB1234 · exchanges: NSE, BSE, NFO, …
-✅ funds                equity available ₹62,340 (algo capital ₹50,000)
+✅ funds                equity available ₹24,340 (algo capital ₹20,000)
 ✅ live_quote           NIFTY 50 = 24,512.35 (market open)
 ⚠️  historical_data      not available: Insufficient permission …
 ✅ holdings             14 holdings readable; protected and held: …

@@ -8,7 +8,7 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on
 | **Sell** | The live price reaches the stock's **52-week high**, **or** the profit target for its size: large cap **+4.98%**, mid cap **+9.98%**, small cap **+19.98%** over the buy price. Whichever comes first |
 | **Universe** | NSE lists, refreshed weekly. **Nifty 50 by default**. Switch on Nifty Next 50, Nifty 100, Nifty Midcap 150, Nifty Smallcap 250 or Nifty Microcap 250 on the Settings tab (up to ~750 stocks) |
 | **Protected holdings** | Symbols you list in `protected_symbols` are **never bought or sold**, in any mode |
-| **Capital** | ₹50,000 by default, split across up to 5 positions (20% of equity each), CNC delivery |
+| **Capital** | ₹20,000 by default, split across up to 5 positions (20% of equity each, about ₹4,000), CNC delivery |
 | **Schedule** | Mon–Fri, 09:15–15:30 IST, a scan every 5 minutes; NSE holidays are skipped |
 | **Stack** | Python engine (pandas, kiteconnect, yfinance) and a Node.js dashboard (no npm dependencies) |
 | **Default mode** | **Paper trading.** Live orders need two explicit switches that you set yourself |

@@ -16,7 +16,7 @@ cd ~/kite-sma-algo        # or wherever you cloned the project
 | Step | Command / action |
 |---|---|
 | Python env | `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` |
-| Settings | Created automatically by the installer as `settings.json`. Defaults: ₹50,000 capital, 5 positions, Nifty 50 universe. Change them on the dashboard's Settings tab (see [section 5](#5-settings-settingsjson)) |
+| Settings | Created automatically by the installer as `settings.json`. Defaults: ₹20,000 capital, 5 positions, Nifty 50 universe. Change them on the dashboard's Settings tab (see [section 5](#5-settings-settingsjson)) |
 | Node | Node ≥ 22.5 is required (for built-in `node:sqlite`). Check with `node --version` |
 | Install services | `./scripts/install_mac.sh` |
 | Verify | `launchctl list \| grep kitesmaalgo.india` shows `…india.dashboard` (with a PID) and `…india.engine` |
@@ -107,7 +107,7 @@ Buttons:
 2. **Credentials:** `cp .env.example .env`, then fill `KITE_API_KEY` and `KITE_API_SECRET`. `.env` is git-ignored. Never commit it.
 3. **Static IP:** if Zerodha requires a registered static IP for API orders on your account, register it in the Kite developer console.
 4. **Enable DDPI** in Console so sell orders don't need a TPIN each time.
-5. **Fund the account:** keep at least ₹50,000 of free cash for the algo. It only ever sells shares it bought itself, which it tracks in `data/algo.db`.
+5. **Fund the account:** keep at least the algo capital (default ₹20,000) as free cash in Kite. It only ever sells shares it bought itself, which it tracks in `data/algo.db`.
 6. **Protect core holdings:** list them in `protected_symbols`.
 7. **Flip both switches:**
    - `settings.json` → `"mode": "live"`
@@ -258,7 +258,7 @@ If you already own shares that the algo must **never buy or sell**, list them in
 | `protected_symbols` | `[]` | Stocks that are never bought or sold (see 5.3) |
 | `features.edit_*` | `true` | Feature flags: whether the Settings tab may change crossover, universe, protected holdings, max positions, capital (see 5.0) |
 | `features.allow_reset` | `false` | Feature flag: shows the **Reset app** button that archives all trades and starts fresh (see 5.0) |
-| `starting_capital` | `50000` | Rupees the algo may use. In paper mode, it applies when a new `data/algo.db` is created |
+| `starting_capital` | `20000` | Rupees the algo may use. In paper mode, it applies when a new `data/algo.db` is created |
 | `max_positions` | `5` | How many stocks it holds at once |
 | `per_position_pct` | `20` | % of total equity put into each new stock |
 | `data_source` | `"auto"` | `"auto"` = Kite when logged in, otherwise Yahoo. Or `"kite"` / `"yahoo"` |

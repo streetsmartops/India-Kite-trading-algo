@@ -13,8 +13,8 @@
     "allow_reset": false
   },
   "protected_symbols": [],
-  "_help_money": "starting_capital = rupees the algo may use (default 50,000). max_positions = stocks held at once (default 5). per_position_pct = % of equity per stock.",
-  "starting_capital": 50000,
+  "_help_money": "starting_capital = rupees the algo may use (default 20,000). max_positions = stocks held at once (default 5). per_position_pct = % of equity per stock.",
+  "starting_capital": 20000,
   "max_positions": 5,
   "per_position_pct": 20,
   "_help_data_source": "\"auto\" = Kite when logged in, otherwise Yahoo Finance. Or force \"kite\" / \"yahoo\".",

@@ -19,7 +19,7 @@ before anything that costs money, places real orders, or needs a password/secret
 REPOSITORY: <<paste the GitHub repo URL>>
 INSTALL FOLDER: ~/kite-sma-algo
 MY SETTINGS:
-  - starting capital (INR): <<50000>>
+  - starting capital (INR): <<20000>>
   - maximum simultaneous positions: <<5>>
   - protected holdings the algo must NEVER buy or sell (NSE symbols, or "none"): <<SYMBOL1, SYMBOL2>>
   - mode: paper   (do NOT switch to live; I will do that myself later)
@@ -69,7 +69,7 @@ STRATEGY
   250, Nifty Microcap 250 (deduplicated), each switchable from the dashboard.
 - FEATURE FLAGS: config booleans that lock/unlock dashboard editing of (1) crossover settings,
   (2) universe, (3) protected holdings, (4) max positions (default 5), (5) algo capital
-  (default 50,000). Locked = the saved value is used and changes are refused server-side;
+  (default 20,000). Locked = the saved value is used and changes are refused server-side;
   unlocking must be its own save.
 - BUY when the 6-day SMA crosses above the 30-day SMA on COMPLETED daily candles
   (never use today's unfinished candle for the crossover), and ALL these checks pass:
@@ -91,7 +91,7 @@ STRATEGY
   setting, off by default.
 - PROTECTED HOLDINGS: a config list of symbols that are removed from the universe AND
   blocked at the order layer for both BUY and SELL, in every mode, no exceptions.
-- Sizing: starting capital <<50000>> INR, up to <<5>> positions, 20% of equity each, capped
+- Sizing: starting capital <<20000>> INR, up to <<5>> positions, 20% of equity each, capped
   per order; CNC delivery; LIMIT orders at last price +/-0.5% rounded to the tick size.
 - The algo only ever sells shares it bought itself (track its own positions in SQLite).
 

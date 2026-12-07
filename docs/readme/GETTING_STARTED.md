@@ -72,7 +72,7 @@ TextEdit opens. Change only these values if you want to, then save with **⌘ + 
 
 | Setting | What it means | Default |
 |---|---|---|
-| `starting_capital` | Rupees the algo may use | `50000` |
+| `starting_capital` | Rupees the algo may use | `20000` |
 | `max_positions` | How many stocks it holds at once | `5` |
 | `universe.indices` | Which NSE lists to scan | `["NIFTY50"]` |
 | `protected_symbols` | Stocks you already own that the algo must **never** buy or sell, e.g. `["TCS", "HDFCBANK"]` | `[]` |

@@ -18,6 +18,11 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.10.0] - 2026-12-07
+### Changed
+- **Default algo capital is now ₹20,000** (was ₹50,000) for new installs: `settings.template.json`, the docs and the AI prompt. With 5 positions at 20% each, a buy is about ₹4,000.
+- Existing `settings.json` files keep their value. Change it on the Settings tab: **Algo capital** (lowering it withdraws the difference from the algo's uninvested cash).
+
 ## [1.9.0] - 2026-12-07
 ### Added
 - **Reset app** card on the Settings tab: one button archives the algo's trading history and starts fresh with the algo capital (e.g. after paper testing, before going live).
