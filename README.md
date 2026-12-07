@@ -111,3 +111,4 @@ From Git Bash you can run `./scripts/install_windows.sh` instead. Like on Linux,
 ### Connect Zerodha (all systems)
 
 Paper mode needs nothing more. To use your Kite account, put your **API key**, **API secret** and, only when going live, **`KITE_LIVE_CONFIRM`** in a private `.env` file. There are step-by-step commands for macOS, Ubuntu and Windows in [Kite Connect setup → Part 4](docs/kite-setup/KITE_CONNECT_SETUP.md#part-4-put-your-api-key-and-secret-into-env).
+# US-Kite-trading-algo
