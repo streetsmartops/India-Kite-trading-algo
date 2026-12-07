@@ -46,15 +46,39 @@ How to edit the file by hand is in [Runbook → Settings](docs/runbook/RUNBOOK.m
 
 ## Quick start
 
+You need Python 3.9+, Node.js 22.13+ and git. First time? Follow the [beginner guide](docs/readme/GETTING_STARTED.md) instead.
+
+### macOS
+
 ```bash
+brew install python node git                             # skip what you already have
 git clone <repo-url> kite-sma-algo && cd kite-sma-algo
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-cp settings.template.json settings.json                  # your private settings
+cp settings.template.json settings.json                  # your private settings (paper mode)
 .venv/bin/python -W ignore -m engine.cli settings        # check settings for mistakes
 .venv/bin/python -W ignore -m engine.cli backtest 3      # historical test run
 .venv/bin/python -W ignore -m engine.cli scan --force    # one paper scan
-./scripts/install_mac.sh                                 # scheduler + dashboard + Mac app
-# on Ubuntu/Linux instead: ./scripts/install_ubuntu.sh   # systemd timer + dashboard + launcher
+./scripts/install_mac.sh                                 # launchd scheduler + dashboard + Mac app
 .venv/bin/python -W ignore -m engine.cli kite-check      # is Kite up and connected?
 open http://localhost:5006
 ```
+
+### Ubuntu / Linux
+
+Ubuntu's own `nodejs` package is too old for the dashboard, so install Node 22 with [nvm](https://github.com/nvm-sh/nvm) (or from nodejs.org).
+
+```bash
+sudo apt update && sudo apt install -y git curl python3-venv
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && source ~/.bashrc
+nvm install 22                                           # Node 22 LTS
+git clone <repo-url> kite-sma-algo && cd kite-sma-algo
+./scripts/install_ubuntu.sh --dry-run                    # optional: preview, changes nothing
+./scripts/install_ubuntu.sh                              # .venv + settings.json + systemd timer + dashboard + launcher
+.venv/bin/python -W ignore -m engine.cli settings        # check settings for mistakes
+.venv/bin/python -W ignore -m engine.cli backtest 3      # historical test run
+.venv/bin/python -W ignore -m engine.cli scan --force    # one paper scan
+.venv/bin/python -W ignore -m engine.cli kite-check      # is Kite up and connected?
+xdg-open http://localhost:5006                           # headless server: ssh -L 5006:localhost:5006 <server>
+```
+
+The Linux installer creates `.venv` and `settings.json` itself, so it runs before the test commands. Details, including headless servers and the static IP: [Runbook → Ubuntu / Linux](docs/runbook/RUNBOOK.md#11-ubuntu--linux).

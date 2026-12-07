@@ -28,21 +28,36 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on
 
 ## Quick start (if you've done this before)
 
+Needs Python 3.9+, Node.js 22.13+ and git.
+
+**macOS**
+
 ```bash
 git clone <repo-url> kite-sma-algo && cd kite-sma-algo
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 cp settings.template.json settings.json     # your private settings: capital, protected holdings
 .venv/bin/python -W ignore -m engine.cli backtest 3
 .venv/bin/python -W ignore -m engine.cli scan --force
-./scripts/install_mac.sh                    # scheduler + dashboard + Mac app
-# Linux: ./scripts/install_ubuntu.sh         # systemd timer + dashboard + launcher
+./scripts/install_mac.sh                    # launchd scheduler + dashboard + Mac app
 open http://localhost:5006
 ```
+
+**Ubuntu / Linux** (install Node 22 with nvm or from nodejs.org first; Ubuntu's `nodejs` is too old)
+
+```bash
+git clone <repo-url> kite-sma-algo && cd kite-sma-algo
+./scripts/install_ubuntu.sh                 # .venv + settings.json + systemd timer + dashboard + launcher
+.venv/bin/python -W ignore -m engine.cli backtest 3
+.venv/bin/python -W ignore -m engine.cli scan --force
+xdg-open http://localhost:5006              # headless: ssh -L 5006:localhost:5006 <server>
+```
+
+Linux details: [Runbook → Ubuntu / Linux](../runbook/RUNBOOK.md#11-ubuntu--linux).
 
 ## How it works
 
 ```
-            launchd (Mon–Fri 09:10 IST)                     launchd (always on)
+   launchd / systemd timer (Mon–Fri 09:10 IST)       launchd / systemd (always on)
                      │                                              │
                      ▼                                              ▼
  ┌─────────────── Python engine ───────────────┐      ┌──── Node.js dashboard :5006 ────┐

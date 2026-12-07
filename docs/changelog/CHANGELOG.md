@@ -18,6 +18,10 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.11.1] - 2026-12-07
+### Docs
+- **Quick start split into macOS and Ubuntu/Linux steps** in `README.md` and `docs/readme/README.md`. The Linux steps install git/curl/python3-venv with apt and Node 22 with nvm, then run `install_ubuntu.sh` before the test commands (it creates `.venv` and `settings.json`). They also cover `xdg-open` and the SSH tunnel for headless servers. The "How it works" diagram mentions systemd.
+
 ## [1.11.0] - 2026-12-07
 ### Added
 - **Ubuntu/Linux installer: `scripts/install_ubuntu.sh`** (and `uninstall_ubuntu.sh`). It sets up the same things as the Mac installer, as systemd user services: the engine timer at 09:10 Asia/Kolkata Mon–Fri (runs at boot if the machine was off), the always-on dashboard on 127.0.0.1:5006, and an app-menu launcher. It also creates `.venv`, installs the Python libraries, checks for Node 22.13+, blocks sleep during the trading day where allowed, and turns on lingering so the services run without a login. `--dry-run` prints the unit files and changes nothing. Runbook section 1.1 covers headless servers (SSH tunnel for the dashboard and Kite login, register the server's IP with Kite).
