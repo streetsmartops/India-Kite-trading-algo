@@ -9,7 +9,9 @@ const { DatabaseSync } = require('node:sqlite');
 const ROOT = path.resolve(__dirname, '..');
 const DATA = path.join(ROOT, 'data');
 const DB = path.join(DATA, 'algo.db');
-const PY = path.join(ROOT, '.venv', 'bin', 'python');
+const WIN = process.platform === 'win32';
+const PY = WIN ? path.join(ROOT, '.venv', 'Scripts', 'python.exe') : path.join(ROOT, '.venv', 'bin', 'python');
+const PY_ENV = { ...process.env, PYTHONUTF8: '1' };  // settings/.env are UTF-8 (₹); Windows defaults to cp1252
 const PORT = Number(process.env.PORT || 5006);
 const PUB = path.join(__dirname, 'public');
 
@@ -43,7 +45,8 @@ function tokenStatus() {
   } catch { return { loggedIn: false }; }
 }
 function envHasKey() {
-  try { return /KITE_API_KEY=\S+/.test(fs.readFileSync(path.join(ROOT, '.env'), 'utf8')); } catch { return false; }
+  if (process.env.KITE_API_KEY) return true;  // set as an environment variable instead of .env
+  try { return /^\s*(export\s+)?KITE_API_KEY\s*=\s*["']?[^\s"']+/m.test(fs.readFileSync(path.join(ROOT, '.env'), 'utf8')); } catch { return false; }
 }
 
 let running = null;
@@ -51,7 +54,7 @@ function runPy(args) {
   return new Promise((resolve) => {
     if (running) return resolve({ ok: false, out: 'Another engine command is running: ' + running });
     running = args.join(' ');
-    const p = spawn(PY, ['-W', 'ignore', '-m', 'engine.cli', ...args], { cwd: ROOT });
+    const p = spawn(PY, ['-W', 'ignore', '-m', 'engine.cli', ...args], { cwd: ROOT, env: PY_ENV });
     let out = '';
     p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d);
     p.on('close', code => { running = null; resolve({ ok: code === 0, out: out.slice(-4000) }); });
@@ -60,7 +63,7 @@ function runPy(args) {
 
 function runPyFree(args) {  // read-only commands that may run alongside a scan
   return new Promise((resolve) => {
-    const p = spawn(PY, ['-W', 'ignore', '-m', 'engine.cli', ...args], { cwd: ROOT });
+    const p = spawn(PY, ['-W', 'ignore', '-m', 'engine.cli', ...args], { cwd: ROOT, env: PY_ENV });
     let out = '';
     p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d);
     p.on('close', code => resolve({ ok: code === 0, out }));
@@ -69,7 +72,7 @@ function runPyFree(args) {  // read-only commands that may run alongside a scan
 
 function runPyIn(args, input) {  // engine command that reads JSON on stdin (settings)
   return new Promise((resolve) => {
-    const p = spawn(PY, ['-W', 'ignore', '-m', 'engine.cli', ...args], { cwd: ROOT });
+    const p = spawn(PY, ['-W', 'ignore', '-m', 'engine.cli', ...args], { cwd: ROOT, env: PY_ENV });
     let out = '';
     p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d);
     p.on('close', code => resolve({ ok: code === 0, out }));

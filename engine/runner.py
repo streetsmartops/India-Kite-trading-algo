@@ -18,7 +18,7 @@ from .universe import build_universe, cap_classes
 
 
 def notify(title, msg):
-    """Desktop pop-up: macOS Notification Center, or notify-send on a Linux desktop. Best effort."""
+    """Desktop pop-up: macOS Notification Center, or notify-send on a Linux desktop. Best effort (none on Windows)."""
     try:
         if sys.platform == "darwin":
             subprocess.run(["osascript", "-e", f'display notification "{msg}" with title "{title}"'], timeout=5)
@@ -192,7 +192,18 @@ def cycle(cfg, force=False):
     return eq
 
 
+def _keep_awake():
+    """Windows: stop the PC sleeping while this process runs (macOS: caffeinate, Linux: systemd-inhibit)."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+        except Exception:
+            pass
+
+
 def run_day(cfg):
+    _keep_awake()
     store.init(cfg["starting_capital"])
     if not is_trading_day():
         store.log(f"{now_ist().date()} is not a trading day - nothing to do.")

@@ -37,7 +37,9 @@ def run():
     # 2. Credentials present
     key, secret = os.environ.get("KITE_API_KEY", ""), os.environ.get("KITE_API_SECRET", "")
     env_exists = (ROOT / ".env").exists()
-    if not env_exists:
+    if not env_exists and key and secret:
+        add("env_file", PASS, "no .env file; using KITE_* environment variables")
+    elif not env_exists:
         add("env_file", FAIL, ".env file not found", "Run: cp .env.example .env  then add your API key and secret.")
     else:
         add("env_file", PASS, ".env file found")

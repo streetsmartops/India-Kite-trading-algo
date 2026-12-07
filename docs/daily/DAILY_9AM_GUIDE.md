@@ -23,7 +23,7 @@ Open the dashboard (double-click **Kite SMA Algo India**, or go to http://localh
 
 The algo starts by itself at 09:10 on every market day and practises with pretend money. Open the dashboard whenever you're curious.
 
-The only thing it needs is **your Mac switched on and awake** between 09:15 and 15:30.
+The only thing it needs is **your computer switched on and awake** between 09:15 and 15:30 (on Windows, also signed in; a locked screen is fine).
 
 ---
 
@@ -33,14 +33,14 @@ Real-money trading **is automatic**, but Zerodha requires **you** to log in **on
 
 **It takes about 2 minutes. Do it any time between 06:00 and 09:15.**
 
-### ☐ 1. Wake up the Mac
+### ☐ 1. Wake up the computer
 
 - Switch it on, plug in the charger, open the lid, and check that Wi-Fi works.
-- Keep it this way until 15:30. **If the Mac sleeps, the algo stops.**
+- Keep it this way until 15:30. **If the computer sleeps (or, on Windows, you sign out), the algo stops.**
 
 ### ☐ 2. Open the dashboard
 
-Double-click **Kite SMA Algo India** (in your home folder → *Applications*), or open **http://localhost:5006** in your browser.
+Double-click **Kite SMA Algo India** (Mac: home folder → *Applications*; Windows: Start menu; Linux: app menu), or open **http://localhost:5006** in your browser.
 
 ### ☐ 3. Click "Log in to Kite"
 
@@ -113,7 +113,7 @@ No. Anything listed in `protected_symbols` in `settings.json` is never bought or
 |---|---|
 | Yellow **Buys stopped: order refused** badge | Kite refused a buy. Hover over the badge for the reason. The most common one is "No IPs configured": add your IP in the Kite developer console ([Kite setup](../kite-setup/KITE_CONNECT_SETUP.md)). The algo tries again every 15 minutes |
 | Yellow **Buys stopped: no margin** badge | Not an error. All the money is in use, so the algo only sells for now. It starts buying again by itself when money is free (after a sale, or when you add funds in Kite) |
-| Dashboard won't open | Restart the Mac, then double-click **Kite SMA Algo India** again |
+| Dashboard won't open | Restart the computer (Windows: sign in again), then double-click **Kite SMA Algo India** again |
 | "⚠ Kite login failed" | Try **Log in to Kite** again. If it keeps failing, see [Kite setup → Troubleshooting](../kite-setup/KITE_CONNECT_SETUP.md#part-9-troubleshooting) |
 | Test Kite: ❌ `access_token` | You're not logged in today. Do steps 3–4 |
 | Test Kite: ❌ `kite_api_reachable` | Check your internet. Kite may be down; try again in 5 minutes |
@@ -124,5 +124,5 @@ No. Anything listed in `protected_symbols` in `settings.json` is never bought or
 
 ## Printable one-line version
 
-> **Market day, before 09:15:** Mac on → open dashboard → **Log in to Kite** (password + TOTP) → **Test Kite** shows ✅ → leave the Mac running.
+> **Market day, before 09:15:** Computer on → open dashboard → **Log in to Kite** (password + TOTP) → **Test Kite** shows ✅ → leave it running.
 > **Paper mode or holiday:** do nothing.

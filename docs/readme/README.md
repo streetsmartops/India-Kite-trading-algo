@@ -1,6 +1,6 @@
 # India Kite Trading Algo — SMA 6/30 Crossover
 
-An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on weekdays while Indian markets are open. It comes with a local dashboard, weekly reports and a historical test run.
+An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac, an Ubuntu/Linux machine or a Windows PC on weekdays while Indian markets are open. It comes with a local dashboard, weekly reports and a historical test run.
 
 | | |
 |---|---|
@@ -20,7 +20,8 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on
 | You are… | Read |
 |---|---|
 | New to all this | **[docs/readme/GETTING_STARTED.md](GETTING_STARTED.md)**: install and run in paper mode, step by step |
-| Ready to connect Zerodha | **[docs/kite-setup/KITE_CONNECT_SETUP.md](../kite-setup/KITE_CONNECT_SETUP.md)**: developer account, app, API key & secret, health check, static IP, DDPI, going live |
+| On Windows | **[docs/windows/WINDOWS_GUIDE.md](../windows/WINDOWS_GUIDE.md)**: prerequisites, quick start, installer, `.env`, commands |
+| Ready to connect Zerodha | **[docs/kite-setup/KITE_CONNECT_SETUP.md](../kite-setup/KITE_CONNECT_SETUP.md)**: developer account, app, API key & secret in `.env` (macOS, Ubuntu, Windows), health check, static IP, DDPI, going live |
 | Running it day to day | **[docs/runbook/RUNBOOK.md](../runbook/RUNBOOK.md)**: daily routine, config, commands, troubleshooting, emergency stop |
 | Wondering what to do each morning | **[docs/daily/DAILY_9AM_GUIDE.md](../daily/DAILY_9AM_GUIDE.md)**: the 9 AM routine for beginners |
 | Checking what changed | **[docs/changelog/CHANGELOG.md](../changelog/CHANGELOG.md)** |
@@ -54,10 +55,22 @@ xdg-open http://localhost:5006              # headless: ssh -L 5006:localhost:50
 
 Linux details: [Runbook → Ubuntu / Linux](../runbook/RUNBOOK.md#11-ubuntu--linux).
 
+**Windows** (PowerShell; install Python, Node.js LTS and Git first, e.g. with `winget`)
+
+```powershell
+git clone <repo-url> kite-sma-algo; cd kite-sma-algo
+powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1   # .venv + settings.json + Task Scheduler + shortcut
+.venv\Scripts\python -W ignore -m engine.cli backtest 3
+.venv\Scripts\python -W ignore -m engine.cli scan --force
+start http://localhost:5006
+```
+
+Windows details: [Windows guide](../windows/WINDOWS_GUIDE.md). `.env` (API key, secret, live confirm) on every system: [Kite setup → Part 4](../kite-setup/KITE_CONNECT_SETUP.md#part-4-put-your-api-key-and-secret-into-env).
+
 ## How it works
 
 ```
-   launchd / systemd timer (Mon–Fri 09:10 IST)       launchd / systemd (always on)
+ launchd / systemd / Task Scheduler (Mon–Fri 09:10 IST)   launchd / systemd / Task Scheduler (always on)
                      │                                              │
                      ▼                                              ▼
  ┌─────────────── Python engine ───────────────┐      ┌──── Node.js dashboard :5006 ────┐
@@ -127,7 +140,7 @@ settings.json          YOUR settings: mode, capital, protected holdings (created
 .env.example           Kite API key/secret + live confirmation (copy to .env, git-ignored)
 engine/                Python engine (cli.py is the entry point)
 dashboard/             Node.js dashboard (server.js + public/)
-scripts/               install_mac.sh / uninstall_mac.sh (launchd + .app), install_ubuntu.sh / uninstall_ubuntu.sh (systemd)
+scripts/               install_mac.sh / uninstall_mac.sh (launchd + .app), install_ubuntu.sh / uninstall_ubuntu.sh (systemd), install_windows.ps1 (+ .sh for Git Bash) / uninstall_windows.ps1 and windows/ launchers (Task Scheduler)
 docs/readme/            project overview + beginner guide
 docs/kite-setup/        Kite Connect developer account, app, keys, health check
 docs/runbook/           day-to-day operations

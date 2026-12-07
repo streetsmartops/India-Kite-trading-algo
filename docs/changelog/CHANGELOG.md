@@ -18,6 +18,26 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.12.0] - 2026-12-07
+### Added
+- **Windows support.** `scripts/install_windows.ps1`, plus `install_windows.sh` to run it from Git Bash. It creates two Task Scheduler tasks for the signed-in user, with no admin rights needed:
+  - **KiteSmaAlgoIndia Engine:** Mon–Fri 09:10 IST, converted to the PC's time zone. It wakes the PC, starts late if missed, and keeps the PC awake while it runs.
+  - **KiteSmaAlgoIndia Dashboard:** starts at sign-in and restarts if it stops.
+
+  The installer also adds a Start-menu shortcut, creates `.venv`, installs the libraries, checks for Python 3.9+ and Node 22.13+, and supports `-DryRun`. `scripts/windows/` holds the hidden launcher and the `.cmd` job files. `uninstall_windows.ps1` removes everything except your data.
+- **[Windows guide](../windows/WINDOWS_GUIDE.md)**: prerequisites (winget or downloads), quick start, what gets installed, power settings, `.env`, commands, emergency stop, troubleshooting, update and uninstall.
+- **`.env` setup for macOS, Ubuntu/Linux and Windows** in [Kite setup → Part 4](../kite-setup/KITE_CONNECT_SETUP.md#part-4-put-your-api-key-and-secret-into-env):
+  - create and edit the file (TextEdit / nano / Notepad) and lock it (`chmod 600` / `icacls`);
+  - one-line commands to set `KITE_LIVE_CONFIRM`;
+  - environment variables as an alternative (systemd `EnvironmentFile`, Windows user variables).
+- Quick start for Windows in both READMEs; Runbook section 1.2 Windows; Windows commands in troubleshooting, emergency stop, update and uninstall.
+### Changed
+- **`.env` edits reach the running engine at the next scan**, including switching `KITE_LIVE_CONFIRM` on or off. Before, the engine kept the values it read at 09:10.
+- **A real environment variable overrides the same line in `.env`.** `kite-check` accepts environment variables when there is no `.env`, and so does the dashboard's "API key set" check.
+- `.env` is read as UTF-8, and tolerates a Windows Notepad BOM, CRLF line endings, `export KEY=value` and quoted values.
+- The dashboard runs Python from `.venv\Scripts\python.exe` on Windows, and always in UTF-8 mode. Engine commands typed by hand on Windows switch to UTF-8 mode by themselves, because `settings.json` contains ₹.
+- `.gitattributes` keeps `.sh` files LF and `.cmd`/`.ps1` files CRLF on every system.
+
 ## [1.11.1] - 2026-12-07
 ### Docs
 - **Quick start split into macOS and Ubuntu/Linux steps** in `README.md` and `docs/readme/README.md`. The Linux steps install git/curl/python3-venv with apt and Node 22 with nvm, then run `install_ubuntu.sh` before the test commands (it creates `.venv` and `settings.json`). They also cover `xdg-open` and the SSH tunnel for headless servers. The "How it works" diagram mentions systemd.

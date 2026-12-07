@@ -37,7 +37,7 @@ DO THIS, IN ORDER, confirming each step worked before moving on:
 6. Run one paper scan:  .venv/bin/python -W ignore -m engine.cli scan --force
    Then tell me what it found and which paper trades it made. Confirm that none of my
    protected holdings were bought or sold.
-7. Install the weekday scheduler, the dashboard service and the Mac app:  ./scripts/install_mac.sh  (on Ubuntu/Linux: ./scripts/install_ubuntu.sh)
+7. Install the weekday scheduler, the dashboard service and the Mac app:  ./scripts/install_mac.sh  (on Ubuntu/Linux: ./scripts/install_ubuntu.sh; on Windows: powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1)
    Confirm the dashboard answers at http://localhost:5006 and open it for me.
    Run the read-only Kite health check (.venv/bin/python -W ignore -m engine.cli kite-check)
    and explain each line; before Kite is configured, the expected result is "not connected yet".

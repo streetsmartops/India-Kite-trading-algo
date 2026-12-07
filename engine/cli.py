@@ -19,7 +19,15 @@
   kite-check [--json] verify Kite Connect setup and that Kite is up (read-only)
 """
 import json
+import os
+import subprocess
 import sys
+
+if os.name == "nt" and not sys.flags.utf8_mode and __name__ == "__main__":
+    # Windows reads files as cp1252 by default, but settings.json and .env are UTF-8 (the ₹ sign).
+    # Run this same command again in Python's UTF-8 mode. The installer and dashboard set
+    # PYTHONUTF8=1, so this only happens for commands typed by hand without it.
+    sys.exit(subprocess.run([sys.executable, "-X", "utf8", "-W", "ignore", "-m", "engine.cli", *sys.argv[1:]]).returncode)
 
 from . import store
 from .config import load_config, KILL_SWITCH, live_enabled

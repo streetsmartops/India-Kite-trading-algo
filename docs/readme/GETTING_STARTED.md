@@ -2,6 +2,8 @@
 
 This guide assumes **no programming experience**. You'll copy and paste commands into the Mac **Terminal** app. Each step says what you should see.
 
+> **Not on a Mac?** Windows: follow the [Windows guide](../windows/WINDOWS_GUIDE.md). Ubuntu/Linux: see the [Quick start](../../README.md#ubuntu--linux) and [Runbook → Ubuntu / Linux](../runbook/RUNBOOK.md#11-ubuntu--linux). The steps after installing (dashboard, paper mode, Kite setup) are the same everywhere.
+
 > Everything runs **on your own Mac**. Nothing is sent anywhere except market-data requests and, in live mode only, orders to your own Zerodha account.
 > **Paper trading is the default.** You can't lose money until you deliberately switch to live ([Kite Connect setup](../kite-setup/KITE_CONNECT_SETUP.md)).
 
@@ -116,6 +118,8 @@ This replays the rules over the last 3 years on about 500 stocks. It takes about
 ./scripts/install_mac.sh
 ```
 
+> **On Windows?** Follow the [Windows guide](../windows/WINDOWS_GUIDE.md) instead. It has the same steps with PowerShell commands and `install_windows.ps1`.
+>
 > **On Ubuntu Linux instead of a Mac?** Run `./scripts/install_ubuntu.sh`. It sets up the same schedule and dashboard with systemd and adds an app-menu launcher. You need Node 22.13+ first (from nodejs.org or nvm; Ubuntu's own `nodejs` is too old). Details: [Runbook → Ubuntu / Linux](../runbook/RUNBOOK.md#11-ubuntu--linux).
 
 ✅ The last line reads `Installed. Engine runs Mon-Fri 09:10 IST. Dashboard: http://localhost:5006 …`
