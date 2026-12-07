@@ -1,6 +1,8 @@
 """Daily-bar backtest of the exact same rules, used for the test run.
 Entry: verified crossover on day d-1's close -> buy at day d open.
-Exit : day high >= prior-252-session high -> sell at that level (or the open if it gapped above)."""
+Exit : day high reaches the prior-252-session high OR the market-cap profit target
+       (large/mid/small % above entry) -> sell at the lower level that was reached, or at the
+       open if the stock gapped above it. Cap classes use today's NSE lists (a small look-ahead bias)."""
 import json
 import math
 
@@ -8,7 +10,8 @@ import pandas as pd
 
 from .broker import delivery_charges
 from .config import DATA
-from .strategy import evaluate_entry
+from .strategy import evaluate_entry, profit_target_pct
+from .universe import cap_classes
 
 
 def run(cfg, hist, start_capital=None):
@@ -20,6 +23,8 @@ def run(cfg, hist, start_capital=None):
     dates = dates[warm:]
     cash, pos, trades, curve = cap, {}, [], []
     pct = cfg["per_position_pct"] / 100
+    caps = cap_classes()
+    exits_by = {"52w_high": 0, "target": 0}
     for i, d in enumerate(dates):
         # exits
         for s in list(pos):
@@ -29,13 +34,20 @@ def run(cfg, hist, start_capital=None):
             j = df.index.get_loc(d)
             prior_high = df["high"].iloc[max(0, j - lb):j].max()
             row = df.iloc[j]
-            if row["high"] >= prior_high:
-                px = max(row["open"], prior_high)
-                p = pos.pop(s)
+            p = pos[s]
+            levels = {"52w_high": prior_high}
+            if p["target"] is not None:
+                levels["target"] = p["target"]
+            hit = {k: v for k, v in levels.items() if row["high"] >= v}
+            if hit:
+                why = min(hit, key=hit.get)          # the lower level is reached first on the way up
+                px = max(row["open"], hit[why])      # gap-up: filled at the open
+                exits_by[why] += 1
+                pos.pop(s)
                 ch = delivery_charges("SELL", px * p["qty"])
                 pnl = (px - p["px"]) * p["qty"] - ch - p["buy_ch"]
                 cash += px * p["qty"] - ch
-                trades.append({"symbol": s, "entry": p["date"], "exit": str(d.date()), "qty": p["qty"],
+                trades.append({"symbol": s, "cap": p["cap"], "exit_reason": why, "entry": p["date"], "exit": str(d.date()), "qty": p["qty"],
                                "entry_px": round(p["px"], 2), "exit_px": round(px, 2), "pnl": round(pnl, 2),
                                "days": (d - pd.Timestamp(p["date"])).days})
         # entries: signals on the previous session's close
@@ -67,7 +79,10 @@ def run(cfg, hist, start_capital=None):
                     continue
                 ch = delivery_charges("BUY", px * qty)
                 cash -= px * qty + ch
-                pos[s] = {"qty": qty, "px": px, "date": str(d.date()), "buy_ch": ch}
+                size = caps.get(s, "small")
+                tp = profit_target_pct(cfg, size)
+                pos[s] = {"qty": qty, "px": px, "date": str(d.date()), "buy_ch": ch, "cap": size,
+                          "target": None if tp is None else px * (1 + tp / 100)}
         mv = 0
         for s, p in pos.items():
             sub = hist[s].loc[:d]
@@ -76,7 +91,8 @@ def run(cfg, hist, start_capital=None):
     open_pos = []
     for s, p in pos.items():
         last = float(hist[s]["close"].iloc[-1])
-        open_pos.append({"symbol": s, "entry": p["date"], "qty": p["qty"], "entry_px": round(p["px"], 2),
+        open_pos.append({"symbol": s, "cap": p["cap"], "target_px": round(p["target"], 2) if p["target"] else None,
+                         "entry": p["date"], "qty": p["qty"], "entry_px": round(p["px"], 2),
                          "last": round(last, 2), "unrealized": round((last - p["px"]) * p["qty"], 2),
                          "target_52w": round(float(hist[s]["high"].iloc[-lb:].max()), 2)})
     eq = [c["equity"] for c in curve] or [cap]
@@ -90,10 +106,12 @@ def run(cfg, hist, start_capital=None):
            "max_drawdown_pct": round(mdd * 100, 2), "closed_trades": len(trades),
            "win_rate_pct": round(len(wins) / len(trades) * 100, 1) if trades else None,
            "avg_hold_days": round(sum(t["days"] for t in trades) / len(trades), 1) if trades else None,
-           "symbols_tested": len(hist),
+           "symbols_tested": len(hist), "exits_by": exits_by,
            "params": {"fast_sma": st["fast_sma"], "slow_sma": st["slow_sma"], "max_positions": cfg["max_positions"],
                       "per_position_pct": cfg["per_position_pct"], "max_order_value": cfg["execution"]["max_order_value"],
-                      "indices": cfg["universe"]["indices"], "protected_excluded": len(cfg.get("protected_symbols", []))},
+                      "indices": cfg["universe"]["indices"],
+                      "profit_target_pct": {c: profit_target_pct(cfg, c) for c in ("large", "mid", "small")},
+                      "protected_excluded": len(cfg.get("protected_symbols", []))},
            "ran_at": pd.Timestamp.now().isoformat(timespec="minutes"),
            "trades": trades, "open_positions": open_pos, "curve": curve}
     (DATA / "backtest.json").write_text(json.dumps(res, indent=1))

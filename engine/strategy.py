@@ -1,4 +1,5 @@
-"""Strategy: BUY on a verified 6/30-day SMA bullish crossover, SELL when price hits the 52-week high.
+"""Strategy: BUY on a verified 6/30-day SMA bullish crossover. SELL when price hits the 52-week high
+or the profit target for the stock's market-cap class (large / mid / small).
 
 All signal math uses COMPLETED daily candles only (today's in-progress candle is never used for
 the crossover itself); the live price is used only for the verification gates and the exit trigger.
@@ -89,12 +90,33 @@ def evaluate_entry(sym, df, ltp, cfg, today=None):
             "turnover_cr": turnover_cr, "verified": all(c["pass"] for c in checks), "checks": checks}
 
 
+DEFAULT_TARGETS = {"large": 4.98, "mid": 9.98, "small": 19.98}
+
+
+def profit_target_pct(cfg, cap):
+    """% gain over the buy price that triggers a sell for this market-cap class (None = off)."""
+    t = cfg.get("exit", {}).get("profit_target_pct", DEFAULT_TARGETS)
+    v = t.get(cap or "small")
+    return float(v) if v not in (None, "", 0) else None
+
+
+def target_price(position, cfg):
+    pct = profit_target_pct(cfg, position.get("cap_class"))
+    return None if pct is None else round(position["avg_price"] * (1 + pct / 100), 2)  # to the paisa
+
+
 def should_exit(position, ltp, h52, cfg):
-    """SELL when live price reaches the 52-week high. Optional stop-loss if configured."""
+    """SELL when live price reaches the 52-week high OR the profit target for the stock's
+    market-cap class (large/mid/small, % above the buy price). Optional stop-loss if configured."""
     if ltp is None:
         return None
     if ltp >= h52:
         return f"52W_HIGH hit: {ltp:.2f} >= {h52:.2f}"
+    tp = target_price(position, cfg)
+    if tp is not None and ltp >= tp:
+        cap = position.get("cap_class") or "small"
+        pct = profit_target_pct(cfg, cap)
+        return f"TARGET {cap.upper()}CAP +{pct:g}%: {ltp:.2f} >= {tp:.2f} (bought {position['avg_price']:.2f})"
     sl = cfg["execution"].get("stop_loss_pct")
     if sl and ltp <= position["avg_price"] * (1 - sl / 100):
         return f"STOP_LOSS {sl}%: {ltp:.2f}"

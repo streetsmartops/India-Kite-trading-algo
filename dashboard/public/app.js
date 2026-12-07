@@ -55,18 +55,27 @@ function lineChart(el, pts, { baseline } = {}) {
   svg.onmouseleave = () => { tip.style.display = 'none'; xh.setAttribute('visibility', 'hidden'); xd.setAttribute('visibility', 'hidden'); };
 }
 
+const CAPL = { large: 'Large', mid: 'Mid', small: 'Small' };
+function exitInfo(p) {  // nearer of the 52-week high and the size-class profit target
+  const h52 = p.high_52w || p.high_52w_at_entry;
+  const t = S?.config.exit?.profit_target_pct || { large: 4.98, mid: 9.98, small: 19.98 };
+  const pct = t[p.cap_class || 'small'];
+  const tgt = pct ? p.avg_price * (1 + pct / 100) : null;
+  const useT = tgt && (!h52 || tgt < h52);
+  return { price: useT ? tgt : h52, kind: useT ? `+${pct}% target` : '52w high', h52, tgt, pct };
+}
 function tile(k, v, s = '', c = '') { return `<div class="tile"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="s">${s}</div></div>`; }
 
 function posTable(pos, full) {
   if (!pos.length) return '<div class="empty">No open positions. The algo buys when a verified ${smaLbl()} SMA crossover appears.</div>';
-  return `<table><tr><th>Symbol</th><th class="n">Qty</th><th class="n">Avg</th><th class="n">Last</th><th class="n">P&amp;L</th>${full ? '<th class="n">52w high (exit)</th><th>Progress to exit</th><th>Since</th>' : '<th>To exit</th>'}</tr>` +
+  return `<table><tr><th>Symbol</th><th class="n">Qty</th><th class="n">Avg</th><th class="n">Last</th><th class="n">P&amp;L</th>${full ? '<th class="n">Sells at</th><th>Progress to exit</th><th>Since</th>' : '<th>To exit</th>'}</tr>` +
     pos.map(p => {
       const last = p.last_price || p.avg_price, pnl = (last - p.avg_price) * p.qty;
-      const tgt = p.high_52w || p.high_52w_at_entry, prog = tgt ? Math.max(0, Math.min(100, (last - p.avg_price) / (tgt - p.avg_price) * 100)) : 0;
+      const ex = exitInfo(p), tgt = ex.price, prog = tgt ? Math.max(0, Math.min(100, (last - p.avg_price) / (tgt - p.avg_price) * 100)) : 0;
       const gap = tgt ? (tgt / last - 1) * 100 : null;
-      return `<tr><td><b>${esc(p.symbol)}</b></td><td class="n">${p.qty}</td><td class="n">${p.avg_price.toFixed(2)}</td><td class="n">${last.toFixed(2)}</td>
+      return `<tr><td><b>${esc(p.symbol)}</b>${p.cap_class ? `<span class="capb">${CAPL[p.cap_class]}</span>` : ''}</td><td class="n">${p.qty}</td><td class="n">${p.avg_price.toFixed(2)}</td><td class="n">${last.toFixed(2)}</td>
       <td class="n ${cls(pnl)}">${inr(pnl)} <span class="muted">${pct((last / p.avg_price - 1) * 100)}</span></td>` +
-      (full ? `<td class="n">${tgt ? tgt.toFixed(2) : '—'}</td><td><div class="bar" title="${prog.toFixed(0)}%"><i style="width:${prog}%"></i></div><span class="muted">${gap != null ? gap.toFixed(1) + '% to go' : ''}</span></td><td>${esc(p.entry_date)}</td>`
+      (full ? `<td class="n">${tgt ? tgt.toFixed(2) : '—'} <div class="muted">${esc(ex.kind)}${ex.tgt && ex.h52 ? ` · 52w ${ex.h52.toFixed(0)}` : ''}</div></td><td><div class="bar" title="${prog.toFixed(0)}%"><i style="width:${prog}%"></i></div><span class="muted">${gap != null ? gap.toFixed(1) + '% to go' : ''}</span></td><td>${esc(p.entry_date)}</td>`
             : `<td class="muted">${gap != null ? gap.toFixed(1) + '%' : '—'}</td>`) + '</tr>';
     }).join('') + '</table>';
 }
@@ -148,16 +157,17 @@ async function loadBacktest() {
     tile('Return', pct(b.return_pct), `${b.start} → ${b.end}`, cls(b.return_pct)),
     tile('Max drawdown', pct(b.max_drawdown_pct), 'peak to trough', 'down'),
     tile('Closed trades', b.closed_trades, `win rate ${b.win_rate_pct ?? '—'}%`),
-    tile('Avg hold', (b.avg_hold_days ?? '—') + ' days', 'entry → 52w high'),
-    tile('Still open', b.open_positions.length, 'never reached 52w high yet'),
+    tile('Avg hold', (b.avg_hold_days ?? '—') + ' days', 'entry → exit'),
+    tile('Still open', b.open_positions.length, 'no exit reached yet'),
+    ...(b.exits_by ? [tile('Exits', `${b.exits_by.target} / ${b.exits_by['52w_high']}`, 'profit target / 52w high')] : []),
   ].join('');
   const bp = b.params;
-  $('#btNote').textContent = `${b.symbols_tested} stocks · charges included` + (bp ? ` · SMA ${bp.fast_sma}/${bp.slow_sma} · ${bp.max_positions} positions · run ${String(b.ran_at || '').replace('T', ' ')}` : '');
+  $('#btNote').textContent = `${b.symbols_tested} stocks · charges included` + (bp ? ` · SMA ${bp.fast_sma}/${bp.slow_sma}${bp.profit_target_pct ? ` · targets L/M/S ${['large', 'mid', 'small'].map(c => bp.profit_target_pct[c] ?? 'off').join('/')}%` : ''} · ${bp.max_positions} positions · run ${String(b.ran_at || '').replace('T', ' ')}` : '');
   lineChart($('#btChart'), b.curve.map(c => ({ x: c.date, y: c.equity })), { baseline: b.starting_capital });
-  $('#btTrades').innerHTML = `<table><tr><th>Symbol</th><th>Entry</th><th>Exit</th><th class="n">Days</th><th class="n">P&amp;L</th></tr>` +
-    b.trades.slice().reverse().map(t => `<tr><td><b>${esc(t.symbol)}</b></td><td>${t.entry}</td><td>${t.exit}</td><td class="n">${t.days}</td><td class="n ${cls(t.pnl)}">${inr(t.pnl)}</td></tr>`).join('') + '</table>';
-  $('#btOpen').innerHTML = `<table><tr><th>Symbol</th><th>Entry</th><th class="n">Entry px</th><th class="n">Last</th><th class="n">52w target</th><th class="n">Unrealized</th></tr>` +
-    b.open_positions.map(p => `<tr><td><b>${esc(p.symbol)}</b></td><td>${p.entry}</td><td class="n">${p.entry_px}</td><td class="n">${p.last}</td><td class="n">${p.target_52w}</td><td class="n ${cls(p.unrealized)}">${inr(p.unrealized)}</td></tr>`).join('') + '</table>';
+  $('#btTrades').innerHTML = `<table><tr><th>Symbol</th><th>Entry</th><th>Exit</th><th>Why</th><th class="n">Days</th><th class="n">P&amp;L</th></tr>` +
+    b.trades.slice().reverse().map(t => `<tr><td><b>${esc(t.symbol)}</b>${t.cap ? `<span class="capb">${CAPL[t.cap]}</span>` : ''}</td><td>${t.entry}</td><td>${t.exit}</td><td class="muted">${t.exit_reason === 'target' ? 'target' : t.exit_reason ? '52w high' : ''}</td><td class="n">${t.days}</td><td class="n ${cls(t.pnl)}">${inr(t.pnl)}</td></tr>`).join('') + '</table>';
+  $('#btOpen').innerHTML = `<table><tr><th>Symbol</th><th>Entry</th><th class="n">Entry px</th><th class="n">Last</th><th class="n">Sells at</th><th class="n">Unrealized</th></tr>` +
+    b.open_positions.map(p => `<tr><td><b>${esc(p.symbol)}</b>${p.cap ? `<span class="capb">${CAPL[p.cap]}</span>` : ''}</td><td>${p.entry}</td><td class="n">${p.entry_px}</td><td class="n">${p.last}</td><td class="n">${p.target_px && p.target_px < p.target_52w ? p.target_px + ' <span class="muted">target</span>' : p.target_52w + ' <span class="muted">52w</span>'}</td><td class="n ${cls(p.unrealized)}">${inr(p.unrealized)}</td></tr>`).join('') + '</table>';
 }
 
 function loadSetup() {
@@ -166,7 +176,7 @@ function loadSetup() {
   <h3>How the algo trades</h3>
   <ul><li><b>Universe:</b> ${esc(S?.meta.universe_size || '')} stocks — NSE lists: ${esc((c.universe?.indices || []).join(', '))}, minus protected holdings.</li>
   <li><b>Buy:</b> SMA ${c.strategy?.fast_sma} crosses above SMA ${c.strategy?.slow_sma} on a <i>completed</i> daily candle, and passes every verification check (fresh data, recomputed SMAs agree, spread ≥ ${c.verification?.min_sma_spread_pct}%, close and live price above SMA${c.strategy?.slow_sma}, liquidity ≥ ₹${c.verification?.min_avg_turnover_cr} Cr/day, price ≤ ${c.verification?.max_pct_of_52w_high}% of 52w high).</li>
-  <li><b>Sell:</b> live price reaches the stock's 52-week high.</li>
+  <li><b>Sell:</b> live price reaches the stock's 52-week high <b>or</b> its profit target: large cap +${c.exit?.profit_target_pct?.large ?? 4.98}%, mid cap +${c.exit?.profit_target_pct?.mid ?? 9.98}%, small cap +${c.exit?.profit_target_pct?.small ?? 19.98}% above the buy price (large = Nifty 100, mid = Midcap 150, small = Smallcap 250 and others; fixed at purchase).</li>
   <li><b>Protected CORE holdings (never bought, never sold):</b> ${esc((c.protected_symbols || []).join(', ') || 'none')}</li>
   <li><b>Sizing:</b> up to ${c.max_positions} positions, ${c.per_position_pct}% of equity each (max ₹${c.execution?.max_order_value}), CNC delivery, limit orders ±${c.execution?.limit_buffer_pct}% around last price.</li>
   <li><b>Schedule:</b> weekdays 09:15–15:30 IST, scans every ${c.execution?.scan_interval_minutes} min; entries ${esc((c.execution?.entry_window_ist || []).join('–'))}. Holidays from <code>data/holidays.json</code>.</li></ul>
@@ -265,13 +275,15 @@ async function openSymbol(sym) {
   const pills = [];
   if (d.protected) pills.push('<span class="pill r">PROTECTED · never traded</span>');
   if (d.position) pills.push('<span class="pill b">HELD</span>');
+  if (d.cap_class) pills.push(`<span class="pill">${CAPL[d.cap_class]} cap</span>`);
   if (d.signal_at_entry) pills.push(pillFor(d.signal_at_entry.action));
   $('#tvPills').innerHTML = pills.join(' ');
   const gap = last.h52 ? ((last.h52 / last.c - 1) * 100).toFixed(1) : '—';
-  $('#tvSub').innerHTML = `Close ${last.c.toFixed(2)} · SMA${d.fast} ${last.f?.toFixed(2)} · SMA${d.slow} ${last.s?.toFixed(2)} · 52w high ${last.h52?.toFixed(2)} (${gap}% above close)` +
+  $('#tvSub').innerHTML = `Close ${last.c.toFixed(2)} · SMA${d.fast} ${last.f?.toFixed(2)} · SMA${d.slow} ${last.s?.toFixed(2)} · 52w high ${last.h52?.toFixed(2)} (${gap}% above close)` + (d.target ? ` · <b>profit target ${d.target.price.toFixed(2)}</b> (+${d.target.pct}% on buy)` : '') +
     (d.last_bullish_cross ? ` · last bullish cross <b>${d.last_bullish_cross}</b>` : '') + ` · data: ${esc(d.source)}`;
   $('#tvLegend').innerHTML = `<span><i style="background:var(--series-1)"></i>Close</span><span><i style="background:var(--series-2)"></i>SMA ${d.fast}</span>` +
     `<span><i style="background:var(--series-3)"></i>SMA ${d.slow}</span><span><i class="dash"></i>52-week high (sell level)</span>` +
+    (d.target ? '<span><i style="border-top:2px dotted var(--good);height:0;background:none"></i>Profit target (sell level)</span>' : '') +
     `<span>● bullish cross</span><span>▲ algo buy · ▼ algo sell</span>`;
   tvChart($('#tvChart'), d);
   const s = d.signal_at_entry;
@@ -288,6 +300,7 @@ function tvChart(el, d) {
   const C = d.candles, W = el.clientWidth || 900, H = el.clientHeight || 380, m = { l: 58, r: 16, t: 14, b: 26 };
   const vals = C.flatMap(c => [c.c, c.f, c.s, c.h52]).filter(v => v != null);
   d.trades.forEach(t => vals.push(t.fill_price));
+  if (d.target) vals.push(d.target.price);
   let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
   const X = i => m.l + i / (C.length - 1) * (W - m.l - m.r), Y = v => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
   const path = k => C.map((c, i) => c[k] == null ? null : `${X(i).toFixed(1)},${Y(c[k]).toFixed(1)}`).reduce((a, p) => p ? a + (a && !a.endsWith('M') ? 'L' : '') + p : a + (a ? ' M' : ''), 'M');
@@ -305,6 +318,8 @@ function tvChart(el, d) {
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(d.symbol)} price with SMA ${d.fast} and SMA ${d.slow}"><g class="grid">${grid}</g>
     <path d="${path('h52')}" fill="none" stroke="var(--text-secondary)" stroke-width="1.5" stroke-dasharray="5 4"/>
     <text x="${W - m.r}" y="${Y(l.h52) - 6}" text-anchor="end">52w high ${l.h52.toFixed(0)}</text>
+    ${d.target ? `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(d.target.price)}" y2="${Y(d.target.price)}" stroke="var(--good)" stroke-width="1.5" stroke-dasharray="2 3"/>
+    <text x="${m.l + 6}" y="${Y(d.target.price) - 6}" style="fill:var(--good)">+${d.target.pct}% target ${d.target.price.toFixed(0)}</text>` : ''}
     <path d="${path('s')}" fill="none" stroke="var(--series-3)" stroke-width="2" stroke-linejoin="round"/>
     <path d="${path('f')}" fill="none" stroke="var(--series-2)" stroke-width="2" stroke-linejoin="round"/>
     <path d="${path('c')}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round"/>
@@ -324,15 +339,15 @@ function tvChart(el, d) {
 }
 
 // ---------- Settings tab
-const NUMS = ['starting_capital', 'max_positions', 'max_orders_per_day', 'max_order_value', 'fast_sma', 'slow_sma'];
-const fmtV = v => Array.isArray(v) ? (v.length ? v.join(', ') : 'none') : typeof v === 'number' ? v.toLocaleString('en-IN') : esc(v);
+const NUMS = ['starting_capital', 'max_positions', 'max_orders_per_day', 'max_order_value', 'fast_sma', 'slow_sma', 'target_large', 'target_mid', 'target_small'];
+const fmtV = v => v == null ? 'off' : Array.isArray(v) ? (v.length ? v.join(', ') : 'none') : typeof v === 'number' ? v.toLocaleString('en-IN') : esc(v);
 
 async function loadSettings() {
   const d = await get('/api/settings');
   if (d.error) { $('#setNotes').innerHTML = `<div class="msg e">${esc(d.error)}</div>`; return; }
   SET.data = d; SET.tags = d.values.protected_symbols.slice(); SET.dirty = false;
   const f = $('#setForm');
-  NUMS.forEach(k => { f.elements[k].value = d.values[k]; f.elements[k].classList.remove('bad'); });
+  NUMS.forEach(k => { f.elements[k].value = d.values[k] ?? ''; f.elements[k].classList.remove('bad'); });
   $('#idxBox').innerHTML = Object.entries(d.index_options).map(([k, label]) =>
     `<label><input type="checkbox" name="idx" value="${esc(k)}" ${d.values.indices.includes(k) ? 'checked' : ''}> ${esc(label)}</label>`).join('');
   renderTags();

@@ -5,7 +5,7 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on
 | | |
 |---|---|
 | **Buy** | The 6-day SMA crosses above the 30-day SMA on a **completed** daily candle, and the signal passes 9 verification checks |
-| **Sell** | The live price reaches the stock's **52-week high** |
+| **Sell** | The live price reaches the stock's **52-week high**, **or** the profit target for its size: large cap **+4.98%**, mid cap **+9.98%**, small cap **+19.98%** over the buy price. Whichever comes first |
 | **Universe** | NSE lists: **Nifty 100, Nifty Midcap 150, Nifty Smallcap 250** (~495 stocks, refreshed weekly) |
 | **Protected holdings** | Symbols you list in `protected_symbols` are **never bought or sold**, in any mode |
 | **Capital** | ₹50,000 by default, split across up to 5 positions (20% of equity each), CNC delivery |
@@ -115,20 +115,45 @@ docs/prompt/            shareable AI prompts
 data/, logs/           created at runtime (git-ignored)
 ```
 
+## Sell rules in detail
+
+The algo sells a position at the first of these that happens:
+
+1. **52-week high:** the live price reaches the highest price of the last 252 sessions.
+2. **Profit target by company size:**
+
+| Company size | Which stocks | Sells at +% over the buy price |
+|---|---|---|
+| **Large cap** | Nifty 100 | **4.98%** |
+| **Mid cap** | Nifty Midcap 150 | **9.98%** |
+| **Small cap** | Nifty Smallcap 250, and any stock outside these lists | **19.98%** |
+
+- **How size is decided:** NSE's index lists rank companies by market capitalisation, in line with SEBI/AMFI categories. Top 100 = large, next 150 = mid, next 250 = small. The algo uses all three lists, whatever you choose to scan. They're downloaded from niftyindices.com and refreshed weekly.
+- **The size is fixed when the stock is bought** and stored with the position, so a later index change doesn't move the target. Positions bought before v1.7 got their size at the first scan after the update.
+- **"Buy price"** is the average fill price, the same number as *Avg* on the Positions tab. Example: a mid-cap stock bought at ₹1,000 sells at ₹1,099.80, or earlier if it reaches its 52-week high first.
+- The targets can be changed (or switched off with a blank) on the dashboard's **Settings** tab, or in `settings.json` → `exit.profit_target_pct`.
+- An optional stop-loss (`execution.stop_loss_pct`) is still off by default.
+
 ## Test-run results
 
 **Historical replay** of the same rules on ~495 NSE stocks, Dec 2024 → Dec 2026, charges included:
 
-| Metric | Value |
-|---|---|
-| Start → end equity | ₹50,000 → ₹42,895 |
-| Return | **−14.2%** |
-| Max drawdown | −24.5% |
-| Closed trades | 5 (all profitable) |
-| Average holding period | 327 days |
-| Still open at the end | 5 positions, all below entry, none back at their 52-week high |
+Run on 7 Dec 2026 with SMA **5/20** (the settings at the time), ₹50,000 capital, up to 5 positions, 5 protected stocks excluded, 492 stocks. Both sell rules use the same data:
 
-**What this means:** the exits that happened were profitable, but they took close to a year. Positions that fell after entry were never sold, because the rules have no stop-loss, and they tied up most of the capital. Re-run `engine.cli backtest 3` yourself; results depend on the period tested.
+| Metric | 52-week high only (v1.6) | **52-week high or size target (v1.7)** |
+|---|---|---|
+| Start → end equity | ₹50,000 → ₹37,405 | ₹50,000 → **₹37,748** |
+| Return | −25.2% | **−24.5%** |
+| Max drawdown | −33.8% | −33.8% |
+| Closed trades | 4 (3 profitable) | 4 (3 profitable): 1 at the target, 3 at the 52-week high |
+| Average holding period | — | 244 days |
+| Still open at the end | 5, all below entry | 5, all below entry |
+
+**What this means:**
+- The profit targets helped a little: one small-cap trade was sold at +19.98% instead of waiting longer for its 52-week high.
+- The big losses come from positions that **fell after buying and were never sold**, because the rules have no stop-loss. They tie up most of the capital, so the algo stops finding new trades: only 4 closed trades in 2 years.
+- Results depend on the period tested. Re-run with the **Re-run test run** button or `engine.cli backtest 3`.
+- Size classes use today's index lists for the whole test, a small look-ahead bias.
 
 ## Known limitations
 

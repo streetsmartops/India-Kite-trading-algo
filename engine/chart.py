@@ -6,7 +6,8 @@ from . import store
 from .config import load_config, protected_symbols
 from .data import get_source, daily_history
 from .market_hours import now_ist
-from .strategy import evaluate_entry
+from .strategy import evaluate_entry, target_price, profit_target_pct
+from .universe import cap_class, CAP_LABEL
 
 
 def chart(sym, days=180):
@@ -47,6 +48,9 @@ def chart(sym, days=180):
         "protected": sym.upper() in protected_symbols(cfg),
         "candles": candles, "trades": trades,
         "position": dict(pos) if pos else None,
+        "cap_class": (dict(pos).get("cap_class") if pos else None) or cap_class(sym),
+        "target": (lambda p: {"price": round(target_price(p, cfg), 2), "pct": profit_target_pct(cfg, p.get("cap_class"))}
+                   if p and target_price(p, cfg) else None)(dict(pos) if pos else None),
         "signal_at_entry": stored,
         "checks_now": {"verified": fresh["verified"], "checks": fresh["checks"], "date": fresh["date"]},
         "last_bullish_cross": next((c["d"] for c in reversed(candles) if c["x"] == 1), None),

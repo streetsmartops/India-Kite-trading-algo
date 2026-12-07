@@ -62,7 +62,7 @@ The plist files are in `~/Library/LaunchAgents/`.
 ### What happens if I forget to log in?
 
 - The algo runs **monitor-only** for the day and shows a macOS notification. It places **no buys and no sells**.
-- That includes **no selling at the 52-week high**. If a stock hits its target that day, the sale is missed until you log in.
+- That includes **no selling at the 52-week high or a profit target**. If a stock hits its target that day, the sale is missed until you log in.
 - Nothing breaks. Log in whenever you notice, and trading resumes at the next scan.
 
 ### Paper mode: nothing to do
@@ -72,7 +72,7 @@ The engine starts by itself at 09:10 on weekdays. Open the dashboard whenever yo
 | Time (IST) | Action |
 |---|---|
 | 09:10 | launchd starts the engine. It exits right away on weekends and holidays |
-| 09:15–15:30 | Every 5 min: check every held position against its 52-week high and **sell** any that reached it |
+| 09:15–15:30 | Every 5 min: check every held position against its 52-week high and its profit target (large +4.98%, mid +9.98%, small +19.98% over the buy price) and **sell** any that reached either |
 | 09:20–15:15 | Every 5 min: scan the universe for crossovers, verify them, and **buy** into free slots (max 10 orders/day) |
 | 15:30 | Final equity snapshot, then the engine exits |
 | Last session of the week | `data/reports/weekly_<YYYY>-W<NN>.html` is generated and a notification appears |
@@ -82,8 +82,8 @@ The engine starts by itself at 09:10 on weekdays. Open the dashboard whenever yo
 | Tab | Use it for |
 |---|---|
 | **Overview** | Equity, return, cash, P&L, win rate, equity chart (hover for values), open positions, engine log |
-| **Trading view** | Chart per stock: close, SMA 6, SMA 30, bullish crossovers, the 52-week-high sell line, algo buys and sells, and the 9 checks (at signal time and on the latest candle). Type any symbol in the search box |
-| **Positions** | Each holding's progress toward its 52-week-high exit |
+| **Trading view** | Chart per stock: close, SMA 6, SMA 30, bullish crossovers, the 52-week-high sell line, the profit-target line for held stocks, algo buys and sells, and the 9 checks (at signal time and on the latest candle). Type any symbol in the search box |
+| **Positions** | Each holding's size class (Large/Mid/Small), the price it sells at (the nearer of its profit target and its 52-week high) and its progress toward it |
 | **Signals** | Every crossover seen. Click a row to see all 9 verification checks |
 | **Orders** | Every paper/live order with fill, charges, P&L and reason |
 | **Weekly reports** | All weekly reports, plus a button to generate the current week's now |
@@ -132,7 +132,7 @@ To go back to paper: set `"mode": "paper"`, or clear `KITE_LIVE_CONFIRM`. Either
 
 ### 5.0 Change settings from the dashboard (easiest)
 
-Open the dashboard → **Settings** tab. You can change these eight settings without touching any file:
+Open the dashboard → **Settings** tab. You can change these settings without touching any file:
 
 | On screen | In `settings.json` | Allowed values |
 |---|---|---|
@@ -143,6 +143,7 @@ Open the dashboard → **Settings** tab. You can change these eight settings wit
 | Max order value (₹) | `execution.max_order_value` | ₹500 up to the algo capital |
 | Fast SMA (days) | `strategy.fast_sma` | 2–100, and smaller than Slow SMA |
 | Slow SMA (days) | `strategy.slow_sma` | 3–200, and bigger than Fast SMA |
+| Large / Mid / Small cap % | `exit.profit_target_pct.large` / `.mid` / `.small` | 0.5–100, or blank = off (sell at the 52-week high only). Changes apply to open positions at the next scan |
 | Stocks to scan | `universe.indices` | Any of Nifty 50, Nifty 100, Nifty Midcap 150, Nifty Smallcap 250 (at least one) |
 
 **How saving works**
@@ -230,6 +231,9 @@ If you already own shares that the algo must **never buy or sell**, list them in
 | `data_source` | `"auto"` | `"auto"` = Kite when logged in, otherwise Yahoo. Or `"kite"` / `"yahoo"` |
 | `strategy.fast_sma` / `slow_sma` | `6` / `30` | The crossover pair: BUY when the fast SMA crosses above the slow SMA |
 | `strategy.high_lookback_days` | `252` | Sessions in "52 weeks", the SELL level |
+| `exit.profit_target_pct.large` | `4.98` | Also SELL a **large-cap** (Nifty 100) position when it's this % above the buy price. `null` = off |
+| `exit.profit_target_pct.mid` | `9.98` | Same for **mid caps** (Nifty Midcap 150) |
+| `exit.profit_target_pct.small` | `19.98` | Same for **small caps** (Nifty Smallcap 250 and anything outside the lists) |
 | `strategy.min_history_days` | `260` | Minimum price history needed (check 1) |
 | `verification.min_sma_spread_pct` | `0.1` | Fast SMA must be at least this % above the slow SMA (check 5) |
 | `verification.require_close_above_slow` | `true` | Last close must be above the slow SMA (check 6) |

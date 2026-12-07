@@ -41,6 +41,8 @@ def init(starting_capital):
     with conn() as c:
         c.executescript(SCHEMA)
         c.execute("PRAGMA journal_mode=WAL")
+        if "cap_class" not in {r["name"] for r in c.execute("PRAGMA table_info(positions)")}:
+            c.execute("ALTER TABLE positions ADD COLUMN cap_class TEXT")  # large / mid / small, set at buy
         if not c.execute("SELECT 1 FROM meta WHERE key='cash'").fetchone():
             c.execute("INSERT INTO meta VALUES ('cash', ?)", (str(starting_capital),))
             c.execute("INSERT INTO meta VALUES ('starting_capital', ?)", (str(starting_capital),))

@@ -63,3 +63,36 @@ def build_universe(indices, refresh_days=7, force=False, exclude=()):
            "symbols": sorted(merged.values(), key=lambda x: x["symbol"])}
     out_file.write_text(json.dumps(uni, indent=1))
     return uni
+
+
+# ---- Market-cap class -------------------------------------------------------------------------
+# NSE builds these lists from the full-market-cap ranking (aligned with SEBI/AMFI categories):
+#   Nifty 100 = ranks 1-100 (large cap) · Midcap 150 = 101-250 · Smallcap 250 = 251-500.
+# Anything outside them is treated as small cap. All three lists are used, whatever you scan.
+CAP_LISTS = (("NIFTY100", "large"), ("NIFTY_MIDCAP150", "mid"), ("NIFTY_SMALLCAP250", "small"))
+CAP_LABEL = {"large": "Large cap", "mid": "Mid cap", "small": "Small cap"}
+
+
+def cap_classes(refresh_days=7):
+    """{symbol: 'large'|'mid'|'small'} — cached in data/universe/cap_classes.json, refreshed weekly."""
+    f = UDIR / "cap_classes.json"
+    if f.exists() and time.time() - f.stat().st_mtime < refresh_days * 86400:
+        return json.loads(f.read_text())
+    out = {}
+    for idx, cls in CAP_LISTS:
+        try:
+            rows = _fetch_index(idx)
+        except Exception:
+            continue
+        for r in rows:
+            if r.get("Symbol"):
+                out.setdefault(r["Symbol"], cls)
+    if out:
+        f.write_text(json.dumps(out, indent=0, sort_keys=True))
+    elif f.exists():
+        return json.loads(f.read_text())
+    return out
+
+
+def cap_class(sym, classes=None):
+    return (classes if classes is not None else cap_classes()).get(sym, "small")

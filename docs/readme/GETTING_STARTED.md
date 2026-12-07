@@ -130,7 +130,7 @@ open http://localhost:5006
 
 Take a tour:
 - **Overview:** money, profit/loss, equity chart, engine log
-- **Trading view:** a chart per stock with SMA 6, SMA 30, crossovers, the 52-week-high sell line and the 9 checks
+- **Trading view:** a chart per stock with SMA 6, SMA 30, crossovers, the 52-week-high and profit-target sell lines, and the 9 checks
 - **Signals:** every crossover found. Click one to see the 9 checks
 - **Test run:** the historical test from step 6
 - **Setup & help:** the active rules

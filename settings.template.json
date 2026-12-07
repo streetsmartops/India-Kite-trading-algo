@@ -11,11 +11,19 @@
   "_help_data_source": "\"auto\" = Kite when logged in, otherwise Yahoo Finance. Or force \"kite\" / \"yahoo\".",
   "data_source": "auto",
   "strategy": {
-    "_help": "BUY when fast_sma crosses above slow_sma on a completed daily candle. SELL at the 52-week high (high_lookback_days sessions).",
+    "_help": "BUY when fast_sma crosses above slow_sma on a completed daily candle. SELL at the 52-week high (high_lookback_days sessions) or at the profit target in \"exit\".",
     "fast_sma": 6,
     "slow_sma": 30,
     "high_lookback_days": 252,
     "min_history_days": 260
+  },
+  "exit": {
+    "_help": "SELL when the price reaches the 52-week high OR rises this % above the buy price, by market-cap class. Large = Nifty 100, mid = Nifty Midcap 150, small = Nifty Smallcap 250 (and anything outside them). The class is fixed when the stock is bought. Use null to switch a target off.",
+    "profit_target_pct": {
+      "large": 4.98,
+      "mid": 9.98,
+      "small": 19.98
+    }
   },
   "verification": {
     "_help": "Checks a crossover must pass before a BUY. Explained in docs/runbook/RUNBOOK.md, section 5.",

@@ -5,7 +5,7 @@
 An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on weekdays during Indian market hours. It comes with a local dashboard, a Trading view, weekly reports and a historical test run.
 
 - **Buy:** the 6-day SMA crosses above the 30-day SMA on a completed daily candle, and the signal passes 9 verification checks.
-- **Sell:** the price reaches the stock's 52-week high.
+- **Sell:** the price reaches the stock's 52-week high, **or** a profit target set by company size: large cap +4.98%, mid cap +9.98%, small cap +19.98% over the buy price.
 - **Universe:** Nifty 100, Nifty Midcap 150 and Nifty Smallcap 250.
 - **Protected holdings:** stocks you list are never bought or sold.
 - **Paper trading by default.**

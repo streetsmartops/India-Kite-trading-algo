@@ -34,10 +34,16 @@ FIELDS = {
     "fast_sma": (("strategy", "fast_sma"), "Fast SMA"),
     "slow_sma": (("strategy", "slow_sma"), "Slow SMA"),
     "indices": (("universe", "indices"), "Index lists"),
+    "target_large": (("exit", "profit_target_pct", "large"), "Large-cap profit target %"),
+    "target_mid": (("exit", "profit_target_pct", "mid"), "Mid-cap profit target %"),
+    "target_small": (("exit", "profit_target_pct", "small"), "Small-cap profit target %"),
 }
 
 
 def _get(cfg, path):
+    from .strategy import DEFAULT_TARGETS
+    if path[0] == "exit":  # not in older settings files: show the built-in defaults
+        return cfg.get("exit", {}).get("profit_target_pct", DEFAULT_TARGETS).get(path[2])
     for k in path:
         cfg = cfg[k]
     return cfg
@@ -119,6 +125,11 @@ def _clean(new):
     num("max_order_value", 500, 100_000_000)
     num("fast_sma", 2, 100)
     num("slow_sma", 3, 200)
+    for k in ("target_large", "target_mid", "target_small"):
+        if new.get(k) in (None, ""):
+            out[k] = None  # blank = this target off (52-week high only)
+        else:
+            num(k, 0.5, 100, integer=False)
 
     prot = new.get("protected_symbols", [])
     if isinstance(prot, str):
@@ -196,6 +207,12 @@ def check(new):
         warns.append("New SMA lengths apply to future buys only. The saved Test run results are now out of date — "
                      "click 'Re-run test run' to see how the new rule would have done.")
 
+    tgt = [k for k in ("target_large", "target_mid", "target_small") if vals.get(k) != old.get(k)]
+    if tgt:
+        warns.append("New profit targets apply at the next scan to ALL open positions (each keeps the size class it had "
+                     "when bought). A position already above its new target is sold at that scan.")
+        if any(vals.get(k) is None for k in tgt):
+            warns.append("A blank target switches it off: those stocks sell only at the 52-week high.")
     if vals["indices"] != old["indices"]:
         warns.append("The stock list is rebuilt at the next scan (needs internet). Stocks the algo already holds "
                      "keep their 52-week-high sell rule even if their index is removed.")
@@ -244,8 +261,10 @@ def save(new, confirmed=False, confirm_text=""):
 
     src = settings_path()
     raw = json.loads(src.read_text())          # keeps _help notes and every other setting
-    if src == SETTINGS_TEMPLATE:
-        raw = json.loads(SETTINGS_TEMPLATE.read_text())
+    if "exit" not in raw:                       # older file: add the section with its help note
+        tpl = json.loads(SETTINGS_TEMPLATE.read_text())
+        raw = {**{k: v for k, v in raw.items() if k != "universe"}, "exit": tpl["exit"],
+               **({"universe": raw["universe"]} if "universe" in raw else {})}
     for k, (path, _) in FIELDS.items():
         _set(raw, path, res["values"][k])
 
@@ -262,7 +281,7 @@ def save(new, confirmed=False, confirm_text=""):
         store.adjust_capital(res["values"]["starting_capital"])
 
     def fmt(v):
-        return ", ".join(v) if isinstance(v, list) else f"{v:,}" if isinstance(v, (int, float)) else str(v)
+        return ", ".join(v) if isinstance(v, list) else f"{v:,}" if isinstance(v, (int, float)) else "off" if v is None else str(v)
     summary = "; ".join(f"{c['label']} {fmt(c['from']) or '—'} → {fmt(c['to']) or '—'}" for c in res["changes"])
     store.log("Settings changed from dashboard: " + summary)
     return {**res, "saved": True, "message": "Saved. Applies at the next scan (within 5 minutes).", "summary": summary}

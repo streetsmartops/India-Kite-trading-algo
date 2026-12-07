@@ -180,7 +180,7 @@ Under SEBI's retail-algo framework, Zerodha may only accept **API orders** from 
 
 ### 5b. DDPI, so the algo can sell
 
-Selling shares from your demat normally needs a CDSL **TPIN/OTP** authorization. An unattended algo can't type that, so **sells at the 52-week high would fail**.
+Selling shares from your demat normally needs a CDSL **TPIN/OTP** authorization. An unattended algo can't type that, so **sells at the 52-week high or a profit target would fail**.
 
 1. Log in to **https://console.zerodha.com**.
 2. Go to **Account → DDPI** (Demat Debit and Pledge Instruction) and follow the online steps. There's a small one-time fee.

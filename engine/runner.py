@@ -12,7 +12,7 @@ from .config import KILL_SWITCH, live_enabled, protected_symbols
 from .data import get_source, daily_history, KiteData
 from .market_hours import now_ist, is_trading_day, is_market_open, in_window, IST, CLOSE, OPEN
 from .strategy import evaluate_entry, find_crossover, high_52w, should_exit
-from .universe import build_universe
+from .universe import build_universe, cap_classes
 
 
 def notify(title, msg):
@@ -65,7 +65,13 @@ def cycle(cfg, force=False):
     hist = daily_history(src, sorted(set(syms) | held))
     lb = cfg["strategy"]["high_lookback_days"]
 
-    # ---- exits: 52-week high ------------------------------------------------
+    # ---- exits: 52-week high OR market-cap profit target ----------------------
+    caps = cap_classes()
+    for p in pos:  # positions bought before v1.7 get their class now
+        if not p.get("cap_class"):
+            p["cap_class"] = caps.get(p["symbol"], "small")
+            with store.conn() as c:
+                c.execute("UPDATE positions SET cap_class=? WHERE symbol=?", (p["cap_class"], p["symbol"]))
     ltps = src.ltp(sorted(held)) if held else {}
     for p in pos:
         sym, ltp = p["symbol"], ltps.get(p["symbol"])
@@ -140,6 +146,9 @@ def cycle(cfg, force=False):
             sig["action"] = "BUY" if ok else "BUY_FAILED"
             store.record_signal(sig["symbol"], sig)
             if ok:
+                with store.conn() as c:
+                    c.execute("UPDATE positions SET cap_class=? WHERE symbol=?",
+                              (caps.get(sig["symbol"], "small"), sig["symbol"]))
                 slots -= 1
                 bought += 1
                 funds -= qty * ltp * broker.cost_factor

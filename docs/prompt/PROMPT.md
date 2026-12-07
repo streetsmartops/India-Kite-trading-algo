@@ -33,7 +33,7 @@ DO THIS, IN ORDER, confirming each step worked before moving on:
    Put my protected holdings in "protected_symbols".
 5. Run the historical test:  .venv/bin/python -W ignore -m engine.cli backtest 3
    Then summarize the result in plain words: return, worst drawdown, number of trades,
-   average holding time, and how many positions never reached their 52-week high.
+   average holding time, and how many positions never reached an exit (52-week high or profit target).
 6. Run one paper scan:  .venv/bin/python -W ignore -m engine.cli scan --force
    Then tell me what it found and which paper trades it made. Confirm that none of my
    protected holdings were bought or sold.
@@ -78,8 +78,12 @@ STRATEGY
     8. 20-day average turnover at least INR 1 crore
     9. live price at most 97% of the 52-week high
   Store every signal with each check's pass/fail and a human-readable detail.
-- SELL when the live price reaches the 52-week high (max high of the prior 252 completed
-  sessions). Optional stop-loss setting, off by default.
+- SELL at the FIRST of: (a) the live price reaches the 52-week high (max high of the prior
+  252 completed sessions), or (b) a profit target over the average buy price, by market-cap
+  class: large cap (Nifty 100) +4.98%, mid cap (Nifty Midcap 150) +9.98%, small cap
+  (Nifty Smallcap 250 or outside these lists) +19.98%. Fix the class at purchase and store it
+  with the position. Targets are configurable per class (null = off). Optional stop-loss
+  setting, off by default.
 - PROTECTED HOLDINGS: a config list of symbols that are removed from the universe AND
   blocked at the order layer for both BUY and SELL, in every mode, no exceptions.
 - Sizing: starting capital <<50000>> INR, up to <<5>> positions, 20% of equity each, capped
@@ -108,13 +112,14 @@ DASHBOARD (Node.js, no npm dependencies, use built-in node:sqlite)
 - Tabs: Overview (KPI tiles, equity line chart with hover tooltip, positions, engine log),
   Trading view (per-stock chart: close, SMA6, SMA30, 52-week-high line, bullish-cross markers,
   algo buy/sell markers, and the 9 checks at signal time and on the latest candle),
-  Positions (progress to 52-week-high exit), Signals (expandable verification checks),
+  Positions (size class and progress to the nearer exit), Signals (expandable verification checks),
   Orders, Weekly reports (list + embedded view), Test run (backtest), Setup & help.
 - Buttons: Run scan now, Pause/Resume, Log in to Kite, Test Kite (read-only health check). Light and dark mode. Auto-refresh.
 
 TESTING
 - A daily-bar backtest of the exact same rules over 3 years: signal on day d-1 close, buy at
-  day d open, sell at the 52-week-high level (or the open if it gaps above). Include charges.
+  day d open, sell at the lower of the 52-week-high level and the size-class target that the day's high
+  reached (or the open if it gaps above). Include charges.
   Report return, max drawdown, trades, win rate, average hold, still-open positions.
 - Run the backtest and one forced paper scan, and show me the results honestly.
 

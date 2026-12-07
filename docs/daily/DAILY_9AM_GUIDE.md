@@ -74,7 +74,7 @@ If you see ❌ marks, read the "What to do" column next to each one, or see [Pro
 ### ☐ 7. Leave it running ✅
 
 That's it. The algo now:
-- checks your algo positions every 5 minutes and **sells** any that reach their 52-week high
+- checks your algo positions every 5 minutes and **sells** any that reach their 52-week high or their profit target (large +4.98%, mid +9.98%, small +19.98%)
 - looks for new 6/30 SMA crossovers that pass all 9 checks and **buys** them (09:20–15:15)
 - stops by itself at 15:30
 
@@ -85,7 +85,7 @@ You can close the dashboard window. The algo keeps running in the background.
 ## Questions beginners ask
 
 **Can I skip the login and still have it trade?**
-No. Without today's login the algo is **monitor-only**: no buys and **no sells**, not even at the 52-week high. A macOS notification reminds you.
+No. Without today's login the algo is **monitor-only**: no buys and **no sells**, not even at the 52-week high or a profit target. A macOS notification reminds you.
 
 **Can the login be automated?**
 No. Zerodha requires you to log in yourself, and the algo never stores your password or TOTP. One login covers the whole day.

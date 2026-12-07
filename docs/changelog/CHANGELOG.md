@@ -18,6 +18,29 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.7.0] - 2026-12-07
+### Changed
+- **New sell rule.** Sell at the 52-week high **or** at a profit target that depends on company size, whichever comes first:
+  - **Large cap** (Nifty 100): **+4.98%** over the buy price
+  - **Mid cap** (Nifty Midcap 150): **+9.98%**
+  - **Small cap** (Nifty Smallcap 250, and anything outside these lists): **+19.98%**
+- **How size is decided:** it comes from NSE's market-cap-ranked index lists, refreshed weekly. It's fixed when the stock is bought and stored with the position (new `cap_class` column, added automatically). Existing positions are classified at the first scan.
+### Added
+- New settings section `exit.profit_target_pct` (large / mid / small; `null` = off). An older `settings.json` without it uses the defaults above.
+- The three targets are on the **Settings** tab. Changes apply to open positions at the next scan.
+- **Dashboard:**
+  - Positions show the size class and "Sells at" (the nearer exit).
+  - The Trading view draws the profit-target line for held stocks.
+  - The Test run tab shows why each trade was sold (target or 52-week high), the size class, and the target settings used.
+- The backtest uses the same rule: it sells at the lower level reached, or at the open on a gap up.
+### Fixed
+- Target prices are rounded to the paisa, so a price exactly at the target triggers the sell.
+
+### Backtest (same data, SMA 5/20, ₹50,000, Dec 2024 → Dec 2026)
+- 52-week high only: **−25.2%**
+- With the size targets: **−24.5%**
+- Max drawdown is −33.8% in both cases. Losses come from positions with no stop-loss.
+
 ## [1.6.0] - 2026-12-07
 ### Added
 - **Margin check before buys.** The algo stops buying when the money is used up:
