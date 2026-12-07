@@ -271,7 +271,7 @@ Run the algo in paper mode with Kite connected for at least a few weeks, and rea
    ```
 2. **Switch 1:** in `settings.json`, set `"mode": "live"`.
 3. **Switch 2:** in `.env`, set `KITE_LIVE_CONFIRM=I_ACCEPT_LIVE_TRADING_RISK`, typed exactly like that.
-4. **Optional:** start live P&L from zero with `mv data/algo.db data/algo.paper.db`.
+4. **Optional:** start live P&L from zero: dashboard → Settings → switch on the **Reset button** flag → **Reset app** (type `RESET`) → click **Resume** when ready. Paper history is archived in `data/archive/`.
 5. Run `kite-check` again. `trading_mode` should say **LIVE — real orders enabled**.
 
 To stop live trading at once, click **Pause** in the dashboard, or undo **either** switch.

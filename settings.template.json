@@ -3,13 +3,14 @@
   "_help_mode": "\"paper\" = pretend trades only (safe default). \"live\" = real orders, and ALSO needs KITE_LIVE_CONFIRM in .env.",
   "mode": "paper",
   "_help_protected_symbols": "Stocks you already own that the algo must NEVER buy or sell. Use NSE symbols exactly as Kite shows them, e.g. [\"TCS\", \"HDFCBANK\"]. Leave [] if none.",
-  "_help_features": "Feature flags: true = the dashboard's Settings tab may change that group, false = locked (the saved value keeps being used). Turn a flag on and save before changing what it unlocks.",
+  "_help_features": "Feature flags: true = the dashboard's Settings tab may change that group, false = locked (the saved value keeps being used). Turn a flag on and save before changing what it unlocks. allow_reset = show the Reset button that archives all trades and starts fresh (off by default).",
   "features": {
     "edit_crossover": true,
     "edit_universe": true,
     "edit_protected": true,
     "edit_max_positions": true,
-    "edit_capital": true
+    "edit_capital": true,
+    "allow_reset": false
   },
   "protected_symbols": [],
   "_help_money": "starting_capital = rupees the algo may use (default 50,000). max_positions = stocks held at once (default 5). per_position_pct = % of equity per stock.",

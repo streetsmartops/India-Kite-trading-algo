@@ -76,6 +76,8 @@
       <div id="setNotes"></div></div>
     <div class="card"><div class="card-h"><div><h2>Feature flags</h2><div class="muted">Switch dashboard editing on or off for each group. <b>Off = locked</b>: the saved value keeps being used and can't be changed here. Each switch saves immediately.</div></div></div>
       <div class="flaglist" id="flagBox"></div></div>
+    <div class="card danger" id="resetCard"><div class="card-h"><div><h2>Reset app <span class="lock" id="resetLock"></span></h2><div class="muted">Archive all trades, positions, signals and the log, and start fresh with the algo capital. Settings, protected holdings, the Kite login and test-run results are kept. Trading stays <b>paused</b> afterwards until you click Resume.</div></div></div>
+      <div id="resetBody" class="muted">Loading…</div></div>
     <form id="setForm" autocomplete="off">
       <div class="card" data-group="edit_protected"><div class="card-h"><div><h2>Protected holdings <span class="lock"></span></h2><div class="muted">Stocks the algo must never buy or sell. Type an NSE symbol and press Enter.</div></div></div>
         <div class="tags" id="tagBox"><input id="tagIn" placeholder="e.g. TCS" aria-label="Add protected symbol" maxlength="20"></div></div>

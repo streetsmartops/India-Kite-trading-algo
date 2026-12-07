@@ -95,7 +95,9 @@ Check your edits for mistakes with:
 .venv/bin/python -W ignore -m engine.cli settings
 ```
 
-**Feature flags:** five switches on the Settings tab that lock or unlock editing of crossover settings, universe, protected holdings, max positions and algo capital. Locked = the saved value keeps being used and can't be changed until you switch the flag back on.
+**Feature flags:** switches on the Settings tab that lock or unlock editing of crossover settings, universe, protected holdings, max positions and algo capital. Locked = the saved value keeps being used and can't be changed until you switch the flag back on. A sixth flag, **Reset button** (off by default), unlocks the **Reset app** card.
+
+**Reset app:** archives all trades, positions, signals and the log to `data/archive/`, sets cash back to the algo capital and pauses trading until you click Resume. Settings and protected holdings are kept. In live mode it's refused while the algo holds real-money positions, and it never touches shares in your Kite account.
 
 **Easiest way:** the dashboard's **Settings** tab. It lets you change protected holdings, capital, limits, SMA lengths and index lists, checks every value, asks before risky changes, and backs up the old file. See [Runbook → 5.0](../runbook/RUNBOOK.md#50-change-settings-from-the-dashboard-easiest).
 

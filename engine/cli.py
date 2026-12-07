@@ -14,6 +14,8 @@
   settings-get       JSON of the dashboard-editable settings
   settings-set       read JSON on stdin {"values":{...},"confirmed":bool,"confirm_text":""}; check + save
   settings-check     same input, check only (nothing saved)
+  reset-preview      JSON: what a reset would archive, and anything blocking it
+  reset              read JSON on stdin {"confirm_text":"RESET"}; archive trades and start fresh (feature flag allow_reset)
   kite-check [--json] verify Kite Connect setup and that Kite is up (read-only)
 """
 import json
@@ -39,7 +41,7 @@ def settings_check():
         return 1
     tpl = json.loads(SETTINGS_TEMPLATE.read_text())
     problems = []
-    optional = {"execution.margin_reserve"}  # newer settings with a safe default; missing is fine
+    optional = {"execution.margin_reserve", "features.allow_reset"}  # newer settings with a safe default; missing is fine
     for k, v in tpl.items():
         if k.startswith("_"):
             continue
@@ -82,6 +84,11 @@ def main(argv=None):
         return
     cfg = load_config()
     store.init(cfg["starting_capital"])
+    if cmd in ("reset-preview", "reset"):
+        from . import reset as rs
+        res = rs.preview() if cmd == "reset-preview" else rs.reset(json.loads(sys.stdin.read() or "{}").get("confirm_text", ""))
+        print(json.dumps(res, ensure_ascii=False))
+        return
     if cmd == "scan":
         from .runner import cycle
         print(json.dumps({"equity": cycle(cfg, force="--force" in a)}))

@@ -131,6 +131,17 @@ http.createServer(async (req, res) => {
       const r = await runPyIn([p === '/api/settings' ? 'settings-set' : 'settings-check'], JSON.stringify(body));
       try { return send(res, 200, lastJson(r.out)); } catch { return send(res, 500, { ok: false, errors: [r.out.slice(-500)] }); }
     }
+    if (p === '/api/reset' && req.method === 'GET') {
+      const r = await runPyFree(['reset-preview']);
+      try { return send(res, 200, lastJson(r.out)); } catch { return send(res, 500, { error: r.out.slice(-500) }); }
+    }
+    if (p === '/api/reset' && req.method === 'POST') {
+      if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'JSON only' });
+      let body;
+      try { body = JSON.parse(await readBody(req)); } catch { return send(res, 400, { error: 'bad JSON' }); }
+      const r = await runPyIn(['reset'], JSON.stringify({ confirm_text: String(body.confirm_text || '') }));
+      try { return send(res, 200, lastJson(r.out)); } catch { return send(res, 500, { ok: false, errors: [r.out.slice(-500)] }); }
+    }
     if (req.method === 'POST' && p === '/api/backtest/run') return send(res, 200, await runPy(['backtest', '3']));
     if (p === '/api/state') return send(res, 200, state());
     if (p === '/api/equity') return send(res, 200, q('SELECT * FROM equity ORDER BY ts'));

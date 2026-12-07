@@ -88,7 +88,7 @@ The engine starts by itself at 09:10 on weekdays. Open the dashboard whenever yo
 | **Orders** | Every paper/live order with fill, charges, P&L and reason |
 | **Weekly reports** | All weekly reports, plus a button to generate the current week's now |
 | **Test run** | Backtest equity curve, closed trades and open positions, the settings it used, and a **Re-run test run** button |
-| **Settings** | Change protected holdings, capital, limits, SMA lengths and index lists without editing files ([section 5.0](#50-change-settings-from-the-dashboard-easiest)) |
+| **Settings** | Change protected holdings, capital, limits, SMA lengths and index lists without editing files, lock them with feature flags, and **reset the app** to start fresh ([section 5.0](#50-change-settings-from-the-dashboard-easiest)) |
 | **Setup & help** | The active rules and the go-live steps |
 
 Buttons:
@@ -112,7 +112,7 @@ Buttons:
 7. **Flip both switches:**
    - `settings.json` → `"mode": "live"`
    - `.env` → `KITE_LIVE_CONFIRM=I_ACCEPT_LIVE_TRADING_RISK`
-8. **Reset paper state (optional)** so live P&L starts clean: `mv data/algo.db data/algo.paper.db`
+8. **Reset paper state (optional)** so live P&L starts clean: Settings tab → switch on the **Reset button** flag → **Reset app** card → type `RESET` → **Reset app and start fresh**. Then click **Resume** when you are ready ([section 5.0](#50-change-settings-from-the-dashboard-easiest)).
 9. **Log in** from the dashboard and confirm the **LIVE — real orders** badge.
 
 To go back to paper: set `"mode": "paper"`, or clear `KITE_LIVE_CONFIRM`. Either one alone turns live orders off.
@@ -157,12 +157,25 @@ The **Feature flags** card at the top of the Settings tab has one switch per gro
 | Protected holdings | the protected list | on |
 | Max positions | max positions | on |
 | Algo capital | algo capital | on |
+| Reset button | the **Reset app** card | **off** (switch on to use it) |
 
 - **Off = locked:** the fields are greyed out with 🔒, and any attempt to change them is refused, from the dashboard and from `settings-set`. The saved value keeps being used. Turning a flag off never resets a value.
 - Each switch **saves immediately** and is logged. If you have unsaved edits, save or undo them first.
 - **Unlocking is a separate step:** switch the flag on, then make the change. A save that unlocks a group and changes it at the same time is refused.
 - Other settings (orders per day, order value, profit targets) have no flag and are always editable.
-- In `settings.json` the flags are `features.edit_crossover`, `edit_universe`, `edit_protected`, `edit_max_positions` and `edit_capital` (`true`/`false`). If the section is missing (older files), all are on.
+- In `settings.json` the flags are `features.edit_crossover`, `edit_universe`, `edit_protected`, `edit_max_positions`, `edit_capital` and `allow_reset` (`true`/`false`). If a flag is missing (older files), the edit flags are on and `allow_reset` is off.
+
+**Reset app (start fresh)**
+
+The **Reset app** card, just below the feature flags, wipes the algo's trading history and starts again with the algo capital. It's locked until you switch on the **Reset button** flag.
+
+- **What it clears:** orders, open positions, signals, the equity curve, the engine log and old weekly reports. Cash goes back to the algo capital.
+- **What it keeps:** `settings.json` (capital, limits, SMA, universe, protected holdings), the Kite login, the universe lists and the test-run results.
+- **Nothing is lost:** a copy of the database goes to `data/archive/algo-reset-YYYYMMDD-HHMMSS.db`, and old reports to `data/archive/reports-reset-…/`.
+- **Trading is paused afterwards** (the red **PAUSED** badge). Click **Resume** when you're ready.
+- **How:** switch on the flag → type `RESET` → **Reset app and start fresh** → OK.
+- **Live mode:** a reset only clears the algo's own records. It never sells or touches shares in your Kite account. It's **refused while the algo holds positions it bought with real money**, because the algo would forget them and never sell them. Wait until they sell, or sell them yourself in Kite, then reset. Leftover *paper* positions don't block it.
+- Switch the flag off again afterwards so the button can't be clicked by accident.
 
 **How saving works**
 1. Edit the values, then click **Review changes**. Nothing is saved yet.
@@ -244,6 +257,7 @@ If you already own shares that the algo must **never buy or sell**, list them in
 | `mode` | `"paper"` | `"paper"` = pretend trades only. `"live"` = real orders, **and** needs `KITE_LIVE_CONFIRM` in `.env` |
 | `protected_symbols` | `[]` | Stocks that are never bought or sold (see 5.3) |
 | `features.edit_*` | `true` | Feature flags: whether the Settings tab may change crossover, universe, protected holdings, max positions, capital (see 5.0) |
+| `features.allow_reset` | `false` | Feature flag: shows the **Reset app** button that archives all trades and starts fresh (see 5.0) |
 | `starting_capital` | `50000` | Rupees the algo may use. In paper mode, it applies when a new `data/algo.db` is created |
 | `max_positions` | `5` | How many stocks it holds at once |
 | `per_position_pct` | `20` | % of total equity put into each new stock |
@@ -288,6 +302,8 @@ PY report                # write this week's report
 PY backtest 3            # replay the rules over the last 3 years
 PY universe              # refresh constituents
 PY pause | PY resume     # kill switch
+PY reset-preview         # what a reset would archive, and anything blocking it (JSON)
+echo '{"confirm_text":"RESET"}' | PY reset   # archive trades and start fresh (needs features.allow_reset)
 PY login-url             # print Kite login URL
 ```
 
@@ -316,7 +332,8 @@ PY login-url             # print Kite login URL
 | Yahoo errors / 429 | Rate limited. The next cycle retries; the day's candles are cached in `data/cache/` |
 | `settings.json is not valid JSON` | Run `PY settings`. It shows the line with the mistake, usually a missing or extra comma |
 | A protected stock still appears | Check the spelling matches Kite's NSE symbol, then run `PY settings` |
-| Wrong cash/positions after testing | Stop services, `mv data/algo.db data/algo.old.db`, then run again to start fresh |
+| Wrong cash/positions after testing | Settings tab → switch on **Reset button** → **Reset app** (type `RESET`). The old data is archived, then click **Resume** |
+| Reset button greyed out | Switch on the **Reset button** feature flag. In live mode it is also refused while the algo holds real-money positions |
 
 ## 9. Emergency stop
 

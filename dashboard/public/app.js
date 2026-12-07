@@ -360,6 +360,7 @@ async function loadSettings() {
   $('#flagBox').querySelectorAll('input[data-flag]').forEach(i => i.onchange = () => toggleFlag(i));
   applyLocks();
   renderTags();
+  loadReset();
   const a = d.account;
   $('#setAcct').textContent = a.capital == null ? 'No trades yet' : `cash ${inr(a.cash)} · invested ${inr(a.invested)}`;
   $('#setMode').innerHTML = d.mode === 'live'
@@ -394,6 +395,27 @@ async function toggleFlag(input) {
   const r = await postJson('/api/settings', { values, confirmed: true });
   if (r.saved) { toast('✓ ' + (r.summary || 'Saved')); await loadSettings(); }
   else { input.checked = !input.checked; input.disabled = false; toast('⚠ ' + (r.errors || ['Not saved']).join('\n')); }
+}
+async function loadReset() {
+  const r = await get('/api/reset'), box = $('#resetBody');
+  if (r.error) { box.innerHTML = `<div class="msg e">${esc(r.error)}</div>`; return; }
+  $('#resetLock').textContent = r.flag ? '' : '🔒 locked by feature flag';
+  $('#resetCard').classList.toggle('locked', !r.flag);
+  const c = r.counts, n = c.positions + c.orders + c.signals + c.equity + c.events;
+  box.innerHTML = `<div>Will archive: <b>${c.orders}</b> orders · <b>${c.positions}</b> open positions · <b>${c.signals}</b> signals · <b>${c.equity}</b> equity points · <b>${c.events}</b> log lines${r.reports ? ` · <b>${r.reports}</b> weekly reports` : ''}. Cash goes from ${inr(r.cash)} to ${inr(r.starting_capital)}.</div>`
+    + (r.mode === 'live' ? '<div class="msg w">LIVE mode: this only resets the algo\'s own records. Shares in your Kite account are not sold or touched.</div>' : '')
+    + r.blockers.map(b => `<div class="msg e">${esc(b)}</div>`).join('')
+    + `<div class="reset-row"><label>Type <b>RESET</b> <input id="resetTxt" autocomplete="off" ${r.allowed ? '' : 'disabled'} aria-label="Type RESET to confirm"></label>
+       <button type="button" class="danger" id="resetGo" disabled>Reset app and start fresh</button></div>`;
+  const t = $('#resetTxt'), go = $('#resetGo');
+  t.oninput = () => { go.disabled = !(r.allowed && t.value.trim().toUpperCase() === 'RESET'); };
+  go.onclick = async () => {
+    if (!confirm(`Archive ${n} rows and start fresh with ${inr(r.starting_capital)}? Trading will be paused.`)) return;
+    go.disabled = true; go.textContent = 'Resetting…';
+    const x = await postJson('/api/reset', { confirm_text: t.value });
+    if (x.ok) { toast('✓ ' + x.message); await loadSettings(); loadState(); }
+    else { toast('⚠ ' + (x.errors || ['Reset failed']).join('\n')); go.textContent = 'Reset app and start fresh'; go.disabled = false; }
+  };
 }
 function renderTags() {
   const held = SET.data?.account.held || [];

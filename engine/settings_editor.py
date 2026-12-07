@@ -35,7 +35,10 @@ FLAGS = {
     "edit_protected": ("Protected holdings", ["protected_symbols"]),
     "edit_max_positions": ("Max positions", ["max_positions"]),
     "edit_capital": ("Algo capital", ["starting_capital"]),
+    "allow_reset": ("Reset button (archive all trades and start fresh)", []),
 }
+# Flags missing from settings.json are on, except these (a destructive action stays off until you opt in).
+FLAG_DEFAULTS = {"allow_reset": False}
 SYMBOL_RE = re.compile(r"^[A-Z0-9&_-]{1,20}$")
 ARCHIVE = DATA / "archive"
 
@@ -61,7 +64,7 @@ def _get(cfg, path):
     if path[0] == "exit":  # not in older settings files: show the built-in defaults
         return cfg.get("exit", {}).get("profit_target_pct", DEFAULT_TARGETS).get(path[2])
     if path[0] == "features":  # flags missing from older files = on (editing allowed, as before)
-        return bool(cfg.get("features", {}).get(path[1], True))
+        return bool(cfg.get("features", {}).get(path[1], FLAG_DEFAULTS.get(path[1], True)))
     for k in path:
         cfg = cfg[k]
     return cfg
@@ -170,7 +173,7 @@ def _clean(new):
     out["protected_symbols"] = clean
 
     for f in FLAGS:
-        v = new.get(f, True)
+        v = new.get(f, FLAG_DEFAULTS.get(f, True))
         out[f] = v if isinstance(v, bool) else str(v).lower() in ("1", "true", "on", "yes")
 
     idx = new.get("indices", [BASE_INDEX])

@@ -18,6 +18,25 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.9.0] - 2026-12-07
+### Added
+- **Reset app** card on the Settings tab: one button archives the algo's trading history and starts fresh with the algo capital (e.g. after paper testing, before going live).
+  - Clears orders, open positions, signals, the equity curve, the engine log and old weekly reports. Cash goes back to the algo capital.
+  - Keeps `settings.json`, protected holdings, the Kite login, the universe lists and the test-run results.
+  - A copy of the database goes to `data/archive/algo-reset-…db` first (a consistent copy, safe while the engine runs). Backups are never overwritten.
+  - Trading is **paused** afterwards; click **Resume** to start.
+- **New feature flag `features.allow_reset`**, **off by default** (also when missing from an older `settings.json`). The card is locked until you switch it on.
+- **Safety checks**, enforced on the server:
+  - the word `RESET` must be typed, and the browser asks once more;
+  - in **live mode**, a reset is refused while the algo holds positions bought with real money, because the algo would forget them. Leftover paper positions don't block it;
+  - a reset never sells or touches shares in your Kite account.
+- Commands: `engine.cli reset-preview` and `engine.cli reset` (JSON on stdin), with the same rules as the dashboard.
+### Docs
+- Runbook 5.0 (Reset app), the going-live steps, the command reference, troubleshooting, Kite setup and the READMEs now use the Reset button instead of renaming `data/algo.db` by hand.
+
+### Backtest (unchanged strategy, current settings: SMA 6/30, ₹50,000, 4 lists, Dec 2024 → Dec 2026)
+- Return **−12.5%**, max drawdown −23.4%, 7 closed trades (all profitable; 4 target / 3 52-week high), avg hold 208 days. Identical to 1.8.0, as expected: a reset changes the algo's records, not its rules.
+
 ## [1.8.0] - 2026-12-07
 ### Added
 - **Feature flags:** a new card at the top of the Settings tab with five switches that lock or unlock dashboard editing:

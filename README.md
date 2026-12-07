@@ -7,7 +7,8 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on
 - **Buy:** the 6-day SMA crosses above the 30-day SMA on a completed daily candle, and the signal passes 9 verification checks.
 - **Sell:** the price reaches the stock's 52-week high, **or** a profit target set by company size: large cap +4.98%, mid cap +9.98%, small cap +19.98% over the buy price.
 - **Universe:** Nifty 50 by default. Nifty Next 50, Nifty 100, Midcap 150, Smallcap 250 and Microcap 250 can each be switched on from the dashboard.
-- **Feature flags:** lock or unlock dashboard editing of crossover settings, universe, protected holdings, max positions and capital.
+- **Feature flags:** lock or unlock dashboard editing of crossover settings, universe, protected holdings, max positions and capital, and the **Reset app** button (off by default).
+- **Reset app:** one button archives all trades and starts fresh with the algo capital, e.g. before going live.
 - **Protected holdings:** stocks you list are never bought or sold.
 - **Paper trading by default.**
 
