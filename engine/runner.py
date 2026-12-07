@@ -58,7 +58,7 @@ def cycle(cfg, force=False):
         store.log("Engine PAUSED (kill switch) - monitoring only.", "WARN")
 
     protected = protected_symbols(cfg)
-    uni = build_universe(cfg["universe"]["indices"], cfg["universe"]["refresh_days"], exclude=protected)
+    uni = build_universe(cfg["universe"].get("indices") or ["NIFTY50"], cfg["universe"]["refresh_days"], exclude=protected)
     syms = [u["symbol"] for u in uni["symbols"]]
     pos = store.positions()
     held = {p["symbol"] for p in pos}

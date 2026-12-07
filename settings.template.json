@@ -3,8 +3,16 @@
   "_help_mode": "\"paper\" = pretend trades only (safe default). \"live\" = real orders, and ALSO needs KITE_LIVE_CONFIRM in .env.",
   "mode": "paper",
   "_help_protected_symbols": "Stocks you already own that the algo must NEVER buy or sell. Use NSE symbols exactly as Kite shows them, e.g. [\"TCS\", \"HDFCBANK\"]. Leave [] if none.",
+  "_help_features": "Feature flags: true = the dashboard's Settings tab may change that group, false = locked (the saved value keeps being used). Turn a flag on and save before changing what it unlocks.",
+  "features": {
+    "edit_crossover": true,
+    "edit_universe": true,
+    "edit_protected": true,
+    "edit_max_positions": true,
+    "edit_capital": true
+  },
   "protected_symbols": [],
-  "_help_money": "starting_capital = rupees the algo may use. max_positions = stocks held at once. per_position_pct = % of equity per stock.",
+  "_help_money": "starting_capital = rupees the algo may use (default 50,000). max_positions = stocks held at once (default 5). per_position_pct = % of equity per stock.",
   "starting_capital": 50000,
   "max_positions": 5,
   "per_position_pct": 20,
@@ -49,11 +57,9 @@
     "stop_loss_pct": null
   },
   "universe": {
-    "_help": "Which NSE index lists to scan. Options: NIFTY50, NIFTY100, NIFTY_MIDCAP150, NIFTY_SMALLCAP250.",
+    "_help": "Which NSE index lists to scan. Default: NIFTY50. Options: NIFTY50, NIFTYNEXT50, NIFTY100 (= Nifty 50 + Next 50), NIFTY_MIDCAP150, NIFTY_SMALLCAP250, NIFTY_MICROCAP250.",
     "indices": [
-      "NIFTY100",
-      "NIFTY_MIDCAP150",
-      "NIFTY_SMALLCAP250"
+      "NIFTY50"
     ],
     "refresh_days": 7
   }

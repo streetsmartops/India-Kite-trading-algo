@@ -65,7 +65,12 @@ need two explicit switches that I set myself. Explain your plan first, then buil
 
 STRATEGY
 - Universe: NSE index constituents downloaded weekly from niftyindices.com:
-  NIFTY 100, NIFTY MIDCAP 150, NIFTY SMALLCAP 250 (deduplicated). Configurable list.
+  Nifty 50 by default; optional lists Nifty Next 50, Nifty 100, Nifty Midcap 150, Nifty Smallcap
+  250, Nifty Microcap 250 (deduplicated), each switchable from the dashboard.
+- FEATURE FLAGS: config booleans that lock/unlock dashboard editing of (1) crossover settings,
+  (2) universe, (3) protected holdings, (4) max positions (default 5), (5) algo capital
+  (default 50,000). Locked = the saved value is used and changes are refused server-side;
+  unlocking must be its own save.
 - BUY when the 6-day SMA crosses above the 30-day SMA on COMPLETED daily candles
   (never use today's unfinished candle for the crossover), and ALL these checks pass:
     1. at least 260 completed sessions of history

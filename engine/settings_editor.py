@@ -13,13 +13,28 @@ import shutil
 import time
 
 from . import store
+from .universe import index_symbols
 from .config import (DATA, SETTINGS_FILE, SETTINGS_TEMPLATE, load_config, live_enabled, settings_path)
 
 INDEX_OPTIONS = {
     "NIFTY50": "Nifty 50",
+    "NIFTYNEXT50": "Nifty Next 50",
     "NIFTY100": "Nifty 100",
     "NIFTY_MIDCAP150": "Nifty Midcap 150",
     "NIFTY_SMALLCAP250": "Nifty Smallcap 250",
+    "NIFTY_MICROCAP250": "Nifty Microcap 250",
+}
+BASE_INDEX = "NIFTY50"  # the default universe; always included when saved from the dashboard
+
+# Feature flags: each one switches dashboard editing of a group of settings on or off.
+# Off = locked: the dashboard (and settings-set) refuses to change those settings; the saved
+# values keep being used. Turning a flag on is its own save, so unlocking is always deliberate.
+FLAGS = {
+    "edit_crossover": ("Crossover settings (fast/slow SMA)", ["fast_sma", "slow_sma"]),
+    "edit_universe": ("Universe (index lists)", ["indices"]),
+    "edit_protected": ("Protected holdings", ["protected_symbols"]),
+    "edit_max_positions": ("Max positions", ["max_positions"]),
+    "edit_capital": ("Algo capital", ["starting_capital"]),
 }
 SYMBOL_RE = re.compile(r"^[A-Z0-9&_-]{1,20}$")
 ARCHIVE = DATA / "archive"
@@ -37,6 +52,7 @@ FIELDS = {
     "target_large": (("exit", "profit_target_pct", "large"), "Large-cap profit target %"),
     "target_mid": (("exit", "profit_target_pct", "mid"), "Mid-cap profit target %"),
     "target_small": (("exit", "profit_target_pct", "small"), "Small-cap profit target %"),
+    **{f: (("features", f), "Feature flag: " + label) for f, (label, _) in FLAGS.items()},
 }
 
 
@@ -44,6 +60,8 @@ def _get(cfg, path):
     from .strategy import DEFAULT_TARGETS
     if path[0] == "exit":  # not in older settings files: show the built-in defaults
         return cfg.get("exit", {}).get("profit_target_pct", DEFAULT_TARGETS).get(path[2])
+    if path[0] == "features":  # flags missing from older files = on (editing allowed, as before)
+        return bool(cfg.get("features", {}).get(path[1], True))
     for k in path:
         cfg = cfg[k]
     return cfg
@@ -95,6 +113,9 @@ def current():
         "live_enabled": live_enabled(cfg),
         "account": acct,
         "index_options": INDEX_OPTIONS,
+        "base_index": BASE_INDEX,
+        "index_symbols": {k: index_symbols(k) for k in INDEX_OPTIONS},
+        "flags": {f: {"label": label, "fields": fields} for f, (label, fields) in FLAGS.items()},
         "per_position_pct": cfg.get("per_position_pct"),
         "min_history_days": cfg["strategy"].get("min_history_days", 260),
         "notes": notes,
@@ -148,14 +169,18 @@ def _clean(new):
             clean.append(s)
     out["protected_symbols"] = clean
 
-    idx = new.get("indices", [])
-    if not isinstance(idx, list) or not idx:
-        errs.append("Pick at least one index list")
+    for f in FLAGS:
+        v = new.get(f, True)
+        out[f] = v if isinstance(v, bool) else str(v).lower() in ("1", "true", "on", "yes")
+
+    idx = new.get("indices", [BASE_INDEX])
+    if not isinstance(idx, list):
+        errs.append("Index lists must be a list")
     else:
         bad = [i for i in idx if i not in INDEX_OPTIONS]
         if bad:
             errs.append("Unknown index list: " + ", ".join(map(str, bad)))
-        out["indices"] = [i for i in INDEX_OPTIONS if i in idx]  # keep a stable order
+        out["indices"] = [i for i in INDEX_OPTIONS if i in idx or i == BASE_INDEX]  # Nifty 50 always in
     return out, errs
 
 
@@ -167,6 +192,15 @@ def check(new):
     warns, confirms = [], []
     if errs:
         return {"ok": False, "errors": errs, "warnings": [], "confirm": [], "changes": [], "values": vals}
+
+    # Feature flags: a locked group can't change. Uses the flags as SAVED (not as submitted),
+    # so unlocking takes its own save and can't ride along with the change it unlocks.
+    for f, (label, fields) in FLAGS.items():
+        if old.get(f, True):
+            continue
+        moved = [FIELDS[k][1] for k in fields if vals.get(k) != old.get(k)]
+        if moved:
+            errs.append(f"{', '.join(moved)}: locked by the feature flag '{label}'. Turn it on first, then make the change.")
 
     if vals["fast_sma"] >= vals["slow_sma"]:
         errs.append("Fast SMA must be smaller than Slow SMA")
@@ -261,6 +295,15 @@ def save(new, confirmed=False, confirm_text=""):
 
     src = settings_path()
     raw = json.loads(src.read_text())          # keeps _help notes and every other setting
+    if "features" not in raw:
+        tplf = json.loads(SETTINGS_TEMPLATE.read_text())["features"]
+        keys = list(raw)
+        anchor = "_help_protected_symbols" if "_help_protected_symbols" in keys else "protected_symbols"
+        pos = keys.index(anchor) if anchor in keys else 0
+        raw = {**{k: raw[k] for k in keys[:pos]}, "_help_features": json.loads(SETTINGS_TEMPLATE.read_text())["_help_features"],
+               **{k: raw[k] for k in keys[pos:]}}
+        keys = list(raw); pos += 1
+        raw = {**{k: raw[k] for k in keys[:pos]}, "features": tplf, **{k: raw[k] for k in keys[pos:]}}
     if "exit" not in raw:                       # older file: add the section with its help note
         tpl = json.loads(SETTINGS_TEMPLATE.read_text())
         raw = {**{k: v for k, v in raw.items() if k != "universe"}, "exit": tpl["exit"],
@@ -281,7 +324,7 @@ def save(new, confirmed=False, confirm_text=""):
         store.adjust_capital(res["values"]["starting_capital"])
 
     def fmt(v):
-        return ", ".join(v) if isinstance(v, list) else f"{v:,}" if isinstance(v, (int, float)) else "off" if v is None else str(v)
+        return ("on" if v else "off") if isinstance(v, bool) else ", ".join(v) if isinstance(v, list) else f"{v:,}" if isinstance(v, (int, float)) else "off" if v is None else str(v)
     summary = "; ".join(f"{c['label']} {fmt(c['from']) or '—'} → {fmt(c['to']) or '—'}" for c in res["changes"])
     store.log("Settings changed from dashboard: " + summary)
     return {**res, "saved": True, "message": "Saved. Applies at the next scan (within 5 minutes).", "summary": summary}

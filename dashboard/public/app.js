@@ -348,8 +348,17 @@ async function loadSettings() {
   SET.data = d; SET.tags = d.values.protected_symbols.slice(); SET.dirty = false;
   const f = $('#setForm');
   NUMS.forEach(k => { f.elements[k].value = d.values[k] ?? ''; f.elements[k].classList.remove('bad'); });
-  $('#idxBox').innerHTML = Object.entries(d.index_options).map(([k, label]) =>
-    `<label><input type="checkbox" name="idx" value="${esc(k)}" ${d.values.indices.includes(k) ? 'checked' : ''}> ${esc(label)}</label>`).join('');
+  $('#idxBox').innerHTML = Object.entries(d.index_options).map(([k, label]) => {
+    const base = k === d.base_index, n = (d.index_symbols[k] || []).length;
+    return `<label class="flag"><span><span class="t">${esc(label)}</span><div class="d">${n ? n + ' stocks' : 'list not downloaded yet'}${base ? ' · default, always on' : k === 'NIFTY100' ? ' · = Nifty 50 + Next 50' : ''}</div></span>
+      <span class="sw"><input type="checkbox" name="idx" value="${esc(k)}" ${d.values.indices.includes(k) || base ? 'checked' : ''} ${base ? 'disabled' : ''} aria-label="Scan ${esc(label)}"><i></i></span></label>`;
+  }).join('');
+  uniCount();
+  $('#flagBox').innerHTML = Object.entries(d.flags).map(([f, x]) =>
+    `<label class="flag"><span><span class="t">${esc(x.label)}</span><div class="d">${d.values[f] ? 'Editable on this tab' : '🔒 Locked'}</div></span>
+      <span class="sw"><input type="checkbox" data-flag="${esc(f)}" ${d.values[f] ? 'checked' : ''} aria-label="Allow editing ${esc(x.label)}"><i></i></span></label>`).join('');
+  $('#flagBox').querySelectorAll('input[data-flag]').forEach(i => i.onchange = () => toggleFlag(i));
+  applyLocks();
   renderTags();
   const a = d.account;
   $('#setAcct').textContent = a.capital == null ? 'No trades yet' : `cash ${inr(a.cash)} · invested ${inr(a.invested)}`;
@@ -361,6 +370,31 @@ async function loadSettings() {
   $('#setReviewBody').innerHTML = 'Edit any setting above, then click <b>Review changes</b>. Nothing is saved until you confirm.';
 }
 
+function uniCount() {
+  const d = SET.data; if (!d) return;
+  const on = [...$('#setForm').querySelectorAll('input[name=idx]')].filter(x => x.checked).map(x => x.value);
+  const all = new Set(on.flatMap(k => d.index_symbols[k] || []));
+  const prot = SET.tags.filter(s => all.has(s)).length;
+  $('#uniCount').textContent = `${all.size - prot} stocks to scan` + (prot ? ` (${prot} protected removed)` : '');
+}
+function applyLocks() {
+  const v = SET.data.values;
+  document.querySelectorAll('#settings [data-group]').forEach(el => {
+    const locked = !v[el.dataset.group];
+    el.classList.toggle('locked', locked);
+    el.querySelectorAll('input:not([data-flag])').forEach(i => { if (!(i.name === 'idx' && i.value === SET.data.base_index)) i.disabled = locked; });
+    el.querySelectorAll('.tag button').forEach(b => b.disabled = locked);
+    const lk = el.querySelector('.lock'); if (lk) lk.textContent = locked ? '🔒 locked by feature flag' : '';
+  });
+}
+async function toggleFlag(input) {
+  if (SET.dirty) { input.checked = !input.checked; toast('Save or undo your other edits first, then change feature flags.'); return; }
+  input.disabled = true;
+  const values = { ...SET.data.values, [input.dataset.flag]: input.checked };
+  const r = await postJson('/api/settings', { values, confirmed: true });
+  if (r.saved) { toast('✓ ' + (r.summary || 'Saved')); await loadSettings(); }
+  else { input.checked = !input.checked; input.disabled = false; toast('⚠ ' + (r.errors || ['Not saved']).join('\n')); }
+}
 function renderTags() {
   const held = SET.data?.account.held || [];
   $('#tagBox').querySelectorAll('.tag').forEach(t => t.remove());
@@ -373,6 +407,7 @@ function renderTags() {
     t.querySelector('button').onclick = () => { SET.tags.splice(i, 1); markDirty(); renderTags(); };
     $('#tagBox').insertBefore(t, inp);
   });
+  if (SET.data) { applyLocks(); uniCount(); }
 }
 function addTags(text) {
   text.toUpperCase().split(/[\s,]+/).filter(Boolean).forEach(s => { if (!SET.tags.includes(s)) SET.tags.push(s); });
@@ -386,13 +421,13 @@ $('#tagIn').addEventListener('keydown', e => {
 });
 $('#tagIn').addEventListener('blur', e => { if (e.target.value.trim()) { addTags(e.target.value); e.target.value = ''; } });
 $('#tagBox').onclick = e => { if (e.target.id === 'tagBox') $('#tagIn').focus(); };
-$('#setForm').addEventListener('input', e => { if (e.target.id !== 'tagIn') markDirty(); });
+$('#setForm').addEventListener('input', e => { if (e.target.id !== 'tagIn') markDirty(); if (e.target.name === 'idx') uniCount(); });
 $('#setReset').onclick = () => loadSettings();
 
 function formValues() {
-  const f = $('#setForm'), v = { protected_symbols: SET.tags.slice() };
+  const f = $('#setForm'), v = { ...SET.data.values, protected_symbols: SET.tags.slice() };
   NUMS.forEach(k => v[k] = f.elements[k].value === '' ? null : Number(f.elements[k].value));
-  v.indices = [...f.querySelectorAll('input[name=idx]:checked')].map(x => x.value);
+  v.indices = [...f.querySelectorAll('input[name=idx]')].filter(x => x.checked).map(x => x.value);
   return v;
 }
 const postJson = (u, body) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());

@@ -6,7 +6,8 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on
 
 - **Buy:** the 6-day SMA crosses above the 30-day SMA on a completed daily candle, and the signal passes 9 verification checks.
 - **Sell:** the price reaches the stock's 52-week high, **or** a profit target set by company size: large cap +4.98%, mid cap +9.98%, small cap +19.98% over the buy price.
-- **Universe:** Nifty 100, Nifty Midcap 150 and Nifty Smallcap 250.
+- **Universe:** Nifty 50 by default. Nifty Next 50, Nifty 100, Midcap 150, Smallcap 250 and Microcap 250 can each be switched on from the dashboard.
+- **Feature flags:** lock or unlock dashboard editing of crossover settings, universe, protected holdings, max positions and capital.
 - **Protected holdings:** stocks you list are never bought or sold.
 - **Paper trading by default.**
 
@@ -39,7 +40,7 @@ Keep the Mac on, plugged in and awake 09:15–15:30. Beginner guide: **[What to 
 | [`settings.template.json`](settings.template.json) | Shared template with help notes and no personal data. Don't edit it |
 | `settings.json` | **Your private settings**: mode, capital, and the stocks the algo must never touch (`protected_symbols`). Created by the installer and never uploaded to GitHub |
 
-**Easiest:** change it on the dashboard's **Settings** tab. It covers protected holdings, capital, max positions/orders/order value, SMA lengths and index lists, with checks and a backup on every save. Paper/live mode is file-only on purpose.
+**Easiest:** change it on the dashboard's **Settings** tab. It covers protected holdings, capital, max positions/orders/order value, SMA lengths, profit targets and index lists, with checks and a backup on every save. **Feature flags** on the same tab lock any of these groups so they can't be changed by accident. Paper/live mode is file-only on purpose.
 How to edit the file by hand is in [Runbook → Settings](docs/runbook/RUNBOOK.md#5-settings-settingsjson).
 
 ## Quick start

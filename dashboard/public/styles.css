@@ -80,3 +80,15 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--chip)}
 .msg label{display:flex;gap:8px;align-items:flex-start}
 .fields.three{grid-template-columns:repeat(3,1fr)}.fields.three input{max-width:120px}
 .capb{font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:99px;background:var(--chip);color:var(--text-secondary);margin-left:6px}
+
+/* Feature flags */
+.flaglist{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px}
+.flag{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.flag .t{font-size:13px;font-weight:500}.flag .d{font-size:12px;color:var(--text-secondary)}
+.sw{position:relative;width:38px;height:22px;flex:none}.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw i{position:absolute;inset:0;border-radius:99px;background:var(--line);transition:.15s;cursor:pointer}
+.sw i:before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;border-radius:50%;background:#fff;transition:.15s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.sw input:checked+i{background:var(--good)}.sw input:checked+i:before{transform:translateX(16px)}
+.sw input:disabled+i{opacity:.55;cursor:not-allowed}.sw input:focus-visible+i{outline:2px solid var(--accent);outline-offset:2px}
+.lock:not(:empty){font-size:11px;font-weight:600;color:var(--warn);background:var(--chip);padding:1px 7px;border-radius:99px;margin-left:4px}
+.locked input,.locked .tags{opacity:.6}

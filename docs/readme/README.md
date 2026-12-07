@@ -6,7 +6,7 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac on
 |---|---|
 | **Buy** | The 6-day SMA crosses above the 30-day SMA on a **completed** daily candle, and the signal passes 9 verification checks |
 | **Sell** | The live price reaches the stock's **52-week high**, **or** the profit target for its size: large cap **+4.98%**, mid cap **+9.98%**, small cap **+19.98%** over the buy price. Whichever comes first |
-| **Universe** | NSE lists: **Nifty 100, Nifty Midcap 150, Nifty Smallcap 250** (~495 stocks, refreshed weekly) |
+| **Universe** | NSE lists, refreshed weekly. **Nifty 50 by default**. Switch on Nifty Next 50, Nifty 100, Nifty Midcap 150, Nifty Smallcap 250 or Nifty Microcap 250 on the Settings tab (up to ~750 stocks) |
 | **Protected holdings** | Symbols you list in `protected_symbols` are **never bought or sold**, in any mode |
 | **Capital** | ₹50,000 by default, split across up to 5 positions (20% of equity each), CNC delivery |
 | **Schedule** | Mon–Fri, 09:15–15:30 IST, a scan every 5 minutes; NSE holidays are skipped |
@@ -95,6 +95,8 @@ Check your edits for mistakes with:
 .venv/bin/python -W ignore -m engine.cli settings
 ```
 
+**Feature flags:** five switches on the Settings tab that lock or unlock editing of crossover settings, universe, protected holdings, max positions and algo capital. Locked = the saved value keeps being used and can't be changed until you switch the flag back on.
+
 **Easiest way:** the dashboard's **Settings** tab. It lets you change protected holdings, capital, limits, SMA lengths and index lists, checks every value, asks before risky changes, and backs up the old file. See [Runbook → 5.0](../runbook/RUNBOOK.md#50-change-settings-from-the-dashboard-easiest).
 
 Every setting is explained in **[Runbook → Settings](../runbook/RUNBOOK.md#5-settings-settingsjson)**.
@@ -154,6 +156,17 @@ Run on 7 Dec 2026 with SMA **5/20** (the settings at the time), ₹50,000 capita
 - The big losses come from positions that **fell after buying and were never sold**, because the rules have no stop-loss. They tie up most of the capital, so the algo stops finding new trades: only 4 closed trades in 2 years.
 - Results depend on the period tested. Re-run with the **Re-run test run** button or `engine.cli backtest 3`.
 - Size classes use today's index lists for the whole test, a small look-ahead bias.
+
+### Universe comparison (v1.8, run 7 Dec 2026, Dec 2024 → Dec 2026, protected stocks excluded)
+
+| Universe (SMA 6/30, ₹50,000, size targets on) | Stocks | Return | Max drawdown | Closed trades | Exits (target / 52w high) | Avg hold |
+|---|---|---|---|---|---|---|
+| **Nifty 50 only (new default)** | 49 | **+6.0%** | **−11.2%** | 27 (all profitable) | 22 / 5 | 80 days |
+| Nifty 50 + Next 50 | 98 | +5.3% | −14.0% | 30 (93% profitable) | 25 / 5 | 84 days |
+| Nifty 50 + 100 + Midcap + Smallcap | 494 | −12.5% | −23.4% | 7 (all profitable) | 4 / 3 | 208 days |
+| All six lists (+ Microcap 250) | 744 | −12.3% | −24.4% | 9 (all profitable) | 4 / 5 | 162 days |
+
+**What this means:** with large caps only, the +4.98% target is reached often, so money keeps turning over: 27 trades, each held about 80 days. Wider universes keep buying small and mid caps that fall and are never sold (there's no stop-loss), so capital gets stuck: 7–9 trades in 2 years. Past results don't predict future ones, and this isn't investment advice.
 
 ## Known limitations
 

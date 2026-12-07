@@ -18,6 +18,34 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.8.0] - 2026-12-07
+### Added
+- **Feature flags:** a new card at the top of the Settings tab with five switches that lock or unlock dashboard editing:
+  - crossover settings (fast/slow SMA)
+  - universe
+  - protected holdings
+  - max positions
+  - algo capital
+- **How locking works:**
+  - Locked fields are greyed out with 🔒, and changes are refused on the server, from the dashboard or `settings-set`. The saved value keeps being used.
+  - Each switch saves immediately and is logged.
+  - Unlocking must be its own save: a save that unlocks a group and changes it at the same time is refused.
+  - Stored in the new `features` section of `settings.json`. If it's missing, all flags are on.
+- **Universe switches** for six NSE lists, with a live count of stocks to scan:
+  - **Nifty 50 is the default and always on.**
+  - Optional: Nifty Next 50, Nifty 100, Nifty Midcap 150, Nifty Smallcap 250, and the new **Nifty Microcap 250**.
+### Changed
+- New-install defaults (template): universe **Nifty 50**, max positions **5**, algo capital **₹50,000**. Existing `settings.json` files keep their values.
+- An empty universe means Nifty 50.
+
+### Backtest by universe (SMA 6/30, ₹50,000, Dec 2024 → Dec 2026)
+| Universe (SMA 6/30, ₹50,000, size targets on) | Stocks | Return | Max drawdown | Closed trades | Exits (target / 52w high) | Avg hold |
+|---|---|---|---|---|---|---|
+| **Nifty 50 only (new default)** | 49 | **+6.0%** | **−11.2%** | 27 (all profitable) | 22 / 5 | 80 days |
+| Nifty 50 + Next 50 | 98 | +5.3% | −14.0% | 30 (93% profitable) | 25 / 5 | 84 days |
+| Nifty 50 + 100 + Midcap + Smallcap | 494 | −12.5% | −23.4% | 7 (all profitable) | 4 / 3 | 208 days |
+| All six lists (+ Microcap 250) | 744 | −12.3% | −24.4% | 9 (all profitable) | 4 / 5 | 162 days |
+
 ## [1.7.0] - 2026-12-07
 ### Changed
 - **New sell rule.** Sell at the 52-week high **or** at a profit target that depends on company size, whichever comes first:

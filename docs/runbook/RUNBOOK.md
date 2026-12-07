@@ -16,7 +16,7 @@ cd ~/kite-sma-algo        # or wherever you cloned the project
 | Step | Command / action |
 |---|---|
 | Python env | `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` |
-| Settings | Created automatically by the installer as `settings.json`. Edit capital and `protected_symbols` there (see [section 5](#5-settings-settingsjson)) |
+| Settings | Created automatically by the installer as `settings.json`. Defaults: ₹50,000 capital, 5 positions, Nifty 50 universe. Change them on the dashboard's Settings tab (see [section 5](#5-settings-settingsjson)) |
 | Node | Node ≥ 22.5 is required (for built-in `node:sqlite`). Check with `node --version` |
 | Install services | `./scripts/install_mac.sh` |
 | Verify | `launchctl list \| grep kitesmaalgo.india` shows `…india.dashboard` (with a PID) and `…india.engine` |
@@ -144,7 +144,25 @@ Open the dashboard → **Settings** tab. You can change these settings without t
 | Fast SMA (days) | `strategy.fast_sma` | 2–100, and smaller than Slow SMA |
 | Slow SMA (days) | `strategy.slow_sma` | 3–200, and bigger than Fast SMA |
 | Large / Mid / Small cap % | `exit.profit_target_pct.large` / `.mid` / `.small` | 0.5–100, or blank = off (sell at the 52-week high only). Changes apply to open positions at the next scan |
-| Stocks to scan | `universe.indices` | Any of Nifty 50, Nifty 100, Nifty Midcap 150, Nifty Smallcap 250 (at least one) |
+| Universe switches | `universe.indices` | Nifty 50 (default, always on), Nifty Next 50, Nifty 100 (= Nifty 50 + Next 50), Nifty Midcap 150, Nifty Smallcap 250, Nifty Microcap 250. Overlapping stocks are counted once; the card shows the live total |
+
+**Feature flags (lock / unlock)**
+
+The **Feature flags** card at the top of the Settings tab has one switch per group:
+
+| Flag | Locks | Default |
+|---|---|---|
+| Crossover settings | Fast SMA, Slow SMA | on (editable) |
+| Universe | the index-list switches | on |
+| Protected holdings | the protected list | on |
+| Max positions | max positions | on |
+| Algo capital | algo capital | on |
+
+- **Off = locked:** the fields are greyed out with 🔒, and any attempt to change them is refused, from the dashboard and from `settings-set`. The saved value keeps being used. Turning a flag off never resets a value.
+- Each switch **saves immediately** and is logged. If you have unsaved edits, save or undo them first.
+- **Unlocking is a separate step:** switch the flag on, then make the change. A save that unlocks a group and changes it at the same time is refused.
+- Other settings (orders per day, order value, profit targets) have no flag and are always editable.
+- In `settings.json` the flags are `features.edit_crossover`, `edit_universe`, `edit_protected`, `edit_max_positions` and `edit_capital` (`true`/`false`). If the section is missing (older files), all are on.
 
 **How saving works**
 1. Edit the values, then click **Review changes**. Nothing is saved yet.
@@ -225,6 +243,7 @@ If you already own shares that the algo must **never buy or sell**, list them in
 |---|---|---|
 | `mode` | `"paper"` | `"paper"` = pretend trades only. `"live"` = real orders, **and** needs `KITE_LIVE_CONFIRM` in `.env` |
 | `protected_symbols` | `[]` | Stocks that are never bought or sold (see 5.3) |
+| `features.edit_*` | `true` | Feature flags: whether the Settings tab may change crossover, universe, protected holdings, max positions, capital (see 5.0) |
 | `starting_capital` | `50000` | Rupees the algo may use. In paper mode, it applies when a new `data/algo.db` is created |
 | `max_positions` | `5` | How many stocks it holds at once |
 | `per_position_pct` | `20` | % of total equity put into each new stock |
@@ -249,7 +268,7 @@ If you already own shares that the algo must **never buy or sell**, list them in
 | `execution.max_order_value` | `15000` | Safety cap per order, in ₹ |
 | `execution.margin_reserve` | `0` | Rupees always left untouched. When the free money minus this reserve can't buy one share, the algo **stops buying** (see the margin check below). Optional: if it's missing, 0 is used |
 | `execution.stop_loss_pct` | `null` | `null` = off (the original rules). e.g. `15` sells after a 15% fall from entry |
-| `universe.indices` | `["NIFTY100", "NIFTY_MIDCAP150", "NIFTY_SMALLCAP250"]` | NSE lists to scan. `NIFTY50` is also available |
+| `universe.indices` | `["NIFTY50"]` | NSE lists to scan. Options: `NIFTY50`, `NIFTYNEXT50`, `NIFTY100`, `NIFTY_MIDCAP150`, `NIFTY_SMALLCAP250`, `NIFTY_MICROCAP250`. Empty = Nifty 50 |
 | `universe.refresh_days` | `7` | How often the stock lists are re-downloaded |
 
 ## 6. Command reference

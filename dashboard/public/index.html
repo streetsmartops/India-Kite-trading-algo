@@ -74,19 +74,21 @@
   <section id="settings" class="tab">
     <div class="card"><div class="card-h"><div><h2>Algo settings</h2><div class="muted" id="setFile">Changes apply at the next scan (within 5 minutes). Paper/live mode is not changed here.</div></div><span id="setMode"></span></div>
       <div id="setNotes"></div></div>
+    <div class="card"><div class="card-h"><div><h2>Feature flags</h2><div class="muted">Switch dashboard editing on or off for each group. <b>Off = locked</b>: the saved value keeps being used and can't be changed here. Each switch saves immediately.</div></div></div>
+      <div class="flaglist" id="flagBox"></div></div>
     <form id="setForm" autocomplete="off">
-      <div class="card"><div class="card-h"><div><h2>Protected holdings</h2><div class="muted">Stocks the algo must never buy or sell. Type an NSE symbol and press Enter.</div></div></div>
+      <div class="card" data-group="edit_protected"><div class="card-h"><div><h2>Protected holdings <span class="lock"></span></h2><div class="muted">Stocks the algo must never buy or sell. Type an NSE symbol and press Enter.</div></div></div>
         <div class="tags" id="tagBox"><input id="tagIn" placeholder="e.g. TCS" aria-label="Add protected symbol" maxlength="20"></div></div>
       <div class="grid2">
         <div class="card"><div class="card-h"><h2>Money &amp; limits</h2><span class="muted" id="setAcct"></span></div>
           <div class="fields">
-            <label>Algo capital (₹)<input type="number" name="starting_capital" min="1000" step="1000"><small>Rupees the algo may use. Changing it adds or withdraws cash; open positions stay.</small></label>
-            <label>Max positions<input type="number" name="max_positions" min="1" max="20" step="1"><small>Stocks held at the same time (1–20).</small></label>
+            <label data-group="edit_capital">Algo capital (₹) <span class="lock"></span><input type="number" name="starting_capital" min="1000" step="1000"><small>Rupees the algo may use. Changing it adds or withdraws cash; open positions stay.</small></label>
+            <label data-group="edit_max_positions">Max positions <span class="lock"></span><input type="number" name="max_positions" min="1" max="20" step="1"><small>Stocks held at the same time (1–20).</small></label>
             <label>Max orders per day<input type="number" name="max_orders_per_day" min="1" max="50" step="1"><small>Buys + sells per day (1–50).</small></label>
             <label>Max order value (₹)<input type="number" name="max_order_value" min="500" step="500"><small>Upper limit for any single order.</small></label>
           </div></div>
         <div class="card"><div class="card-h"><h2>Strategy</h2><span class="muted">Buy when Fast SMA crosses above Slow SMA</span></div>
-          <div class="fields">
+          <div class="fields" data-group="edit_crossover"><div class="muted">Crossover <span class="lock"></span></div>
             <label>Fast SMA (days)<input type="number" name="fast_sma" min="2" max="100" step="1"><small>Default 6.</small></label>
             <label>Slow SMA (days)<input type="number" name="slow_sma" min="3" max="200" step="1"><small>Default 30. Must be bigger than Fast.</small></label>
           </div>
@@ -97,8 +99,10 @@
             <label>Mid cap %<input type="number" name="target_mid" min="0.5" max="100" step="0.01"><small>Midcap 150</small></label>
             <label>Small cap %<input type="number" name="target_small" min="0.5" max="100" step="0.01"><small>Smallcap 250 + others</small></label>
           </div>
-          <h2 style="margin-top:14px">Stocks to scan</h2><div class="checks2" id="idxBox"></div></div>
+          </div>
       </div>
+      <div class="card" data-group="edit_universe"><div class="card-h"><div><h2>Universe <span class="lock"></span></h2><div class="muted">Nifty 50 is the default and always scanned. Switch on more NSE lists (overlaps are counted once).</div></div><span class="pill b" id="uniCount"></span></div>
+        <div class="flaglist" id="idxBox"></div></div>
       <div class="card"><div class="card-h"><h2>Review &amp; save</h2><div class="actions"><button type="button" id="setReset">Undo edits</button><button type="submit" class="primary" id="setReview">Review changes</button></div></div>
         <div id="setReviewBody" class="muted">Edit any setting above, then click <b>Review changes</b>. Nothing is saved until you confirm.</div></div>
     </form>

@@ -15,11 +15,24 @@ from .config import DATA
 
 UDIR = DATA / "universe"
 NSE_CSV = {
-    "NIFTY50": "ind_nifty50list.csv",
-    "NIFTY100": "ind_nifty100list.csv",
+    "NIFTY50": "ind_nifty50list.csv",                  # default universe (always included from the dashboard)
+    "NIFTYNEXT50": "ind_niftynext50list.csv",
+    "NIFTY100": "ind_nifty100list.csv",                # = Nifty 50 + Nifty Next 50
     "NIFTY_MIDCAP150": "ind_niftymidcap150list.csv",
     "NIFTY_SMALLCAP250": "ind_niftysmallcap250list.csv",
+    "NIFTY_MICROCAP250": "ind_niftymicrocap250_list.csv",
 }
+DEFAULT_INDICES = ["NIFTY50"]
+
+
+def index_symbols(name, allow_fetch=True):
+    """Symbols in one list, from the local cache (downloads it once if missing)."""
+    cache = UDIR / NSE_CSV[name]
+    try:
+        rows = _read_rows(cache.read_text()) if cache.exists() else (_fetch_index(name) if allow_fetch else [])
+    except Exception:
+        rows = []
+    return [r["Symbol"] for r in rows if r.get("Symbol")]
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36"}
 
 
@@ -42,6 +55,7 @@ def _fetch_index(name):
 
 
 def build_universe(indices, refresh_days=7, force=False, exclude=()):
+    indices = list(indices) or DEFAULT_INDICES
     out_file = UDIR / "universe.json"
     excl = {s.upper() for s in exclude}
     if out_file.exists() and not force and time.time() - out_file.stat().st_mtime < refresh_days * 86400:

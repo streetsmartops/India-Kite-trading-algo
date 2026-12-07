@@ -43,7 +43,7 @@ def settings_check():
     for k, v in tpl.items():
         if k.startswith("_"):
             continue
-        if k not in cfg and k in ("exit",):
+        if k not in cfg and k in ("exit", "features"):
             continue  # added in v1.7; built-in defaults apply until saved from the Settings tab
         if k not in cfg:
             problems.append(f"missing setting \"{k}\" (template value: {json.dumps(v)})")
