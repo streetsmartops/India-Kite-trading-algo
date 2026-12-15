@@ -18,6 +18,10 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.12.2] - 2026-12-15
+### Added
+- **Architecture diagrams.** `docs/architecture/` has three images: the architecture, the API calls behind each dashboard action, and the data flow of one scan. Linked from both READMEs.
+
 ## [1.12.1] - 2026-12-15
 ### Fixed
 - **Pause is checked again right before every live order.** While the pause file exists, no buy or sell is sent to Kite, whichever scan started it. The log shows `BLOCKED LIVE ...: trading is paused`. Added after a manual scan sent a live order while trading was paused (Kite refused it). The cause of that is not yet known.

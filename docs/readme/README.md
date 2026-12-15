@@ -24,6 +24,7 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac, a
 | Ready to connect Zerodha | **[docs/kite-setup/KITE_CONNECT_SETUP.md](../kite-setup/KITE_CONNECT_SETUP.md)**: developer account, app, API key & secret in `.env` (macOS, Ubuntu, Windows), health check, static IP, DDPI, going live |
 | Running it day to day | **[docs/runbook/RUNBOOK.md](../runbook/RUNBOOK.md)**: daily routine, config, commands, troubleshooting, emergency stop |
 | Wondering what to do each morning | **[docs/daily/DAILY_9AM_GUIDE.md](../daily/DAILY_9AM_GUIDE.md)**: the 9 AM routine for beginners |
+| Curious how it works inside | **[docs/architecture/ARCHITECTURE.md](../architecture/ARCHITECTURE.md)**: architecture, API call and data flow diagrams |
 | Checking what changed | **[docs/changelog/CHANGELOG.md](../changelog/CHANGELOG.md)** |
 | Using an AI assistant | **[docs/prompt/PROMPT.md](../prompt/PROMPT.md)**: copy-paste prompts that set it up, or rebuild it from a spec |
 
@@ -144,6 +145,7 @@ scripts/               install_mac.sh / uninstall_mac.sh (launchd + .app), insta
 docs/readme/            project overview + beginner guide
 docs/kite-setup/        Kite Connect developer account, app, keys, health check
 docs/runbook/           day-to-day operations
+docs/architecture/      architecture, API call and data flow diagrams
 docs/prompt/            shareable AI prompts
 data/, logs/           created at runtime (git-ignored)
 ```

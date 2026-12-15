@@ -21,6 +21,7 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your **Mac,
 | 📘 **[docs/readme/](docs/readme/)** | [Project overview](docs/readme/README.md): strategy, the 9 checks, safety layers, test results, limitations. Also the [beginner guide](docs/readme/GETTING_STARTED.md), which covers install to first paper scan |
 | 🔑 **[docs/kite-setup/](docs/kite-setup/)** | [Kite Connect setup](docs/kite-setup/KITE_CONNECT_SETUP.md): developer account, app, **`.env` with API key, secret and live confirm on macOS, Ubuntu and Windows**, the **"is Kite up?" health check**, static IP, DDPI, going live |
 | 🪟 **[docs/windows/](docs/windows/)** | [Windows guide](docs/windows/WINDOWS_GUIDE.md): prerequisites, quick start, `install_windows.ps1` / `install_windows.sh`, `.env`, commands, troubleshooting |
+| 🗺️ **[docs/architecture/](docs/architecture/)** | [Architecture diagrams](docs/architecture/ARCHITECTURE.md): how the parts fit together, what each button calls, and the data flow of one scan |
 | 🛠️ **[docs/runbook/](docs/runbook/)** | [Runbook](docs/runbook/RUNBOOK.md): daily routine, dashboard guide, config reference, commands, troubleshooting, emergency stop |
 | ☀️ **[docs/daily/](docs/daily/)** | [What to do at 9 AM](docs/daily/DAILY_9AM_GUIDE.md): beginner's morning routine. Paper mode needs nothing; live mode needs one Kite login per market day |
 | 📝 **[docs/changelog/](docs/changelog/)** | [Changelog](docs/changelog/CHANGELOG.md): every version and what changed (current version in [`VERSION`](VERSION)) |
