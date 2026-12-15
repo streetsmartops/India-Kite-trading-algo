@@ -4,7 +4,7 @@ import math
 import time
 
 from . import store
-from .config import protected_symbols, ProtectedSymbolError
+from .config import KILL_SWITCH, protected_symbols, ProtectedSymbolError
 from .market_hours import now_ist
 
 TAG = "smaalgo"
@@ -99,6 +99,10 @@ class KiteBroker:
         tick = (self.data.tick_size(sym) if hasattr(self.data, "tick_size") else None) or tick_for(ltp)
         px = round_tick(ltp * (1 + self.buf) if side == "BUY" else ltp * (1 - self.buf), tick, up=side == "BUY")
         k = self.kite
+        if KILL_SWITCH.exists():  # last look before real money: whatever started this scan, paused means no order
+            self.last_error = "trading is paused"
+            store.log(f"BLOCKED LIVE {side} {qty} {sym}: trading is paused, nothing sent to Kite.", "WARN")
+            return False
         try:
             oid = k.place_order(variety=k.VARIETY_REGULAR, exchange=k.EXCHANGE_NSE, tradingsymbol=sym,
                                 transaction_type=side, quantity=qty, product=k.PRODUCT_CNC,

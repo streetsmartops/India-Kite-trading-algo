@@ -18,6 +18,12 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.12.1] - 2026-12-15
+### Fixed
+- **Pause is checked again right before every live order.** While the pause file exists, no buy or sell is sent to Kite, whichever scan started it. The log shows `BLOCKED LIVE ...: trading is paused`. Added after a manual scan sent a live order while trading was paused (Kite refused it). The cause of that is not yet known.
+- **Pausing during a scan stops the remaining buys.** Before, pause was only read when the scan started.
+- **Settings -> Review & save works in live mode.** Ticking "I understand" or typing CONFIRM counted as a new settings edit and wiped the review panel, so live-mode changes could not be saved. Enter in the CONFIRM box now saves instead of re-running the review.
+
 ## [1.12.0] - 2026-12-07
 ### Added
 - **Windows support.** `scripts/install_windows.ps1`, plus `install_windows.sh` to run it from Git Bash. It creates two Task Scheduler tasks for the signed-in user, with no admin rights needed:

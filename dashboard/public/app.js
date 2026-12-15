@@ -443,7 +443,10 @@ $('#tagIn').addEventListener('keydown', e => {
 });
 $('#tagIn').addEventListener('blur', e => { if (e.target.value.trim()) { addTags(e.target.value); e.target.value = ''; } });
 $('#tagBox').onclick = e => { if (e.target.id === 'tagBox') $('#tagIn').focus(); };
-$('#setForm').addEventListener('input', e => { if (e.target.id !== 'tagIn') markDirty(); if (e.target.name === 'idx') uniCount(); });
+$('#setForm').addEventListener('input', e => {
+  if (e.target.closest('#setReviewBody')) return;  // the confirm checkboxes / CONFIRM box are not setting edits
+  if (e.target.id !== 'tagIn') markDirty(); if (e.target.name === 'idx') uniCount();
+});
 $('#setReset').onclick = () => loadSettings();
 
 function formValues() {
@@ -480,6 +483,9 @@ function renderReview(r, values) {
   const save = $('#setSave'); if (!save) return;
   const sync = () => { save.disabled = [...box.querySelectorAll('.cf')].some(c => !c.checked) || (r.live && conf.length && ($('#cfText')?.value.trim().toUpperCase() !== 'CONFIRM')); };
   box.querySelectorAll('.cf').forEach(c => c.onchange = sync); $('#cfText')?.addEventListener('input', sync); sync();
+  $('#cfText')?.addEventListener('keydown', e => {  // Enter would submit the form and re-run the review
+    if (e.key === 'Enter') { e.preventDefault(); sync(); if (!save.disabled) save.click(); }
+  });
   save.onclick = async () => {
     save.disabled = true;
     const res = await postJson('/api/settings', { values, confirmed: conf.length > 0, confirm_text: $('#cfText')?.value || '' });

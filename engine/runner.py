@@ -142,6 +142,9 @@ def cycle(cfg, force=False):
         for sig in sigs:
             if slots <= 0:
                 break
+            if KILL_SWITCH.exists():  # paused after this scan started
+                note, blocked = " (stopped: trading was paused during the scan)", True
+                break
             if store.orders_today(include_rejected=True) >= ex["max_orders_per_day"]:
                 note = f" (daily order cap {ex['max_orders_per_day']} reached, rejected orders included)"
                 break
