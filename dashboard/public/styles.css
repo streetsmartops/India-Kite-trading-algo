@@ -95,3 +95,8 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--chip)}
 
 .card.danger{border-color:var(--bad)}button.danger{background:var(--bad);border-color:var(--bad);color:#fff}button.danger:disabled{opacity:.45;cursor:not-allowed}
 .reset-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}.reset-row input{width:120px}
+
+/* Exit today's trades */
+.dlg{width:min(620px,calc(100vw - 32px));border:1px solid var(--line);border-radius:14px;padding:18px 20px;background:var(--surface-1);color:var(--text-primary)}
+.dlg::backdrop{background:rgba(0,0,0,.45)}.dlg h2{font-size:16px;margin-bottom:10px}.dlg ul{margin:12px 0 4px;padding-left:18px;font-size:13px}.dlg li{margin:4px 0}
+.dlg .reset-row{justify-content:flex-end}.actions{flex-wrap:wrap}

@@ -18,6 +18,17 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.13.0] - 2026-12-17
+### Added
+- **Exit today's trades.** A red button that pauses trading, then sells everything the algo bought today. Older positions, protected holdings and your own shares are kept. It shows the list before selling and the result for each stock afterwards. Also `engine.cli exit-today`. See [Runbook](../runbook/RUNBOOK.md#exit-todays-trades-kill-switch-that-sells).
+- **`backtest 3 --exit-same-day`:** what if every buy had been sold the same day. Prints only; the saved test run is kept.
+- **Offline tests** in `tests/` with a simulated Kite: `.venv/bin/python -W ignore -m unittest discover -s tests`.
+
+### Fixed
+- **Orders that fill around the 60-second cancel are recorded.** Before, shares filled just before the cancel, or a partly filled order, were logged as rejected and not tracked.
+- **A brief network error while waiting for a fill** no longer stops the scan with the order unrecorded.
+- **One order at a time.** The engine, a manual scan and an exit share a lock, so the same shares can't be sold twice.
+
 ## [1.12.2] - 2026-12-15
 ### Added
 - **Architecture diagrams.** `docs/architecture/` has three images: the architecture, the API calls behind each dashboard action, and the data flow of one scan. Linked from both READMEs.

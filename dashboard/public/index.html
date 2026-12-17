@@ -12,6 +12,7 @@
   <div class="actions">
     <button id="btnScan" class="primary">Run scan now</button>
     <button id="btnPause">Pause</button>
+    <button id="btnExit" class="danger" hidden>Exit today's trades</button>
     <a id="btnLogin" class="btn" href="/api/kite/login">Log in to Kite</a>
     <button id="btnCheck">Test Kite</button>
   </div>
@@ -114,6 +115,7 @@
     <div class="card prose" id="setupBody"></div>
   </section>
 </main>
+<dialog id="exitDlg" class="dlg" aria-labelledby="exitTitle"><h2 id="exitTitle">Exit today's trades</h2><div id="exitBody"></div></dialog>
 <div id="toast" class="toast"></div>
 <div id="tip" class="tip"></div>
 <script src="app.js"></script>

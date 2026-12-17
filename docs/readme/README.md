@@ -105,6 +105,7 @@ Every signal and every check result is shown in the dashboard's **Signals** tab.
 - **Protected holdings.** These are removed from the universe **and** refused at the order layer, for BUY and SELL.
 - **The algo only sells what it bought.** Positions are tracked in its own database.
 - **Guards:** a Pause kill switch, max 10 orders/day, a per-order value cap, limit orders only, and unfilled orders cancelled after 60 s.
+- **Exit today's trades:** one button pauses trading and sells everything the algo bought today. Older positions and protected holdings are kept. See [Runbook](../runbook/RUNBOOK.md#exit-todays-trades-kill-switch-that-sells).
 - **Margin check:** no new buys when the money is used up. That means the algo's cash in paper mode, and the smaller of the algo's cash and your free Kite margin in live mode, minus an optional `margin_reserve`. If Kite's margin can't be read, it doesn't buy. Sells always continue.
 
 ## Settings: where to change things
@@ -189,6 +190,20 @@ Run on 7 Dec 2026 with SMA **5/20** (the settings at the time), ₹50,000 capita
 - The big losses come from positions that **fell after buying and were never sold**, because the rules have no stop-loss. They tie up most of the capital, so the algo stops finding new trades: only 4 closed trades in 2 years.
 - Results depend on the period tested. Re-run with the **Re-run test run** button or `engine.cli backtest 3`.
 - Size classes use today's index lists for the whole test, a small look-ahead bias.
+
+### What if every trade were sold the same day? (v1.13, run 17 Dec 2026)
+
+The **Exit today's trades** button is for emergencies. This replay shows what using it **every day** would have done: buy at the open, sell at that day's close. Template settings (SMA 6/30, ₹20,000), Jan 2025 → Dec 2026, delivery charges included:
+
+| Stocks | Normal rules | Sold the same day, every time |
+|---|---|---|
+| Nifty 50 (49 stocks) | −10.5%, 22 closed trades | **−30.9%**, 298 trades, 26% profitable |
+| Nifty 100 + Midcap 150 + Smallcap 250 (492 stocks) | −8.0%, 17 closed trades | **−96.8%**, 851 trades, 15% profitable |
+
+- Before charges, the average same-day trade made +0.08% (Nifty 50) and −0.16% (492 stocks). Charges on many small trades did most of the damage.
+- Real same-day charges are lower than the delivery charges used here, so the real loss would be smaller.
+- The replay uses daily prices, so it can't show an exit at a chosen time of day.
+- Repeat it with `engine.cli backtest 3 --exit-same-day`.
 
 ### Universe comparison (v1.8, run 7 Dec 2026, Dec 2024 → Dec 2026, protected stocks excluded)
 

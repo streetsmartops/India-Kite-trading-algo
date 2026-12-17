@@ -4,10 +4,13 @@
   run-day            the weekday loop launchd starts at 09:10 IST
   report             write this week's report
   backtest [years]   historical test of the same rules on the full universe
+                     (add --exit-same-day: what if every buy had been sold at that day's close; not saved)
   universe           refresh and print the universe
   login-url          print the Kite login URL
   exchange-token T   swap a Kite request_token for today's access token
   pause | resume     kill switch for new orders
+  exit-today         pause, then sell everything the algo bought today (asks you to type EXIT)
+  exit-today-preview JSON: what exit-today would sell, and anything blocking it
   status             print state as JSON
   chart SYMBOL       JSON chart data for the Trading view
   settings           check settings.json for mistakes and show what the algo will use
@@ -97,6 +100,22 @@ def main(argv=None):
         res = rs.preview() if cmd == "reset-preview" else rs.reset(json.loads(sys.stdin.read() or "{}").get("confirm_text", ""))
         print(json.dumps(res, ensure_ascii=False))
         return
+    if cmd in ("exit-today-preview", "exit-today"):
+        from . import exit_today as ex
+        if cmd == "exit-today-preview":
+            res = ex.preview()
+        elif sys.stdin.isatty():
+            p = ex.preview()
+            for b in p["blockers"]:
+                print("❌", b)
+            if p["blockers"]:
+                sys.exit(1)
+            print(f"{p['mode'].upper()}: sell", ", ".join(f"{x['qty']} {x['symbol']}" for x in p["sell"]))
+            res = ex.exit_today(input("Type EXIT to pause trading and sell these now: "))
+        else:
+            res = ex.exit_today(json.loads(sys.stdin.read() or "{}").get("confirm_text", ""))
+        print(json.dumps(res, ensure_ascii=False))
+        return
     if cmd == "scan":
         from .runner import cycle
         print(json.dumps({"equity": cycle(cfg, force="--force" in a)}))
@@ -110,13 +129,13 @@ def main(argv=None):
         from .backtest import run
         from .data import YahooData, daily_history
         from .universe import build_universe
-        yrs = a[1] if len(a) > 1 else "3"
+        yrs = a[1] if len(a) > 1 and a[1].isdigit() else "3"
         from .config import protected_symbols
         uni = build_universe(cfg["universe"]["indices"], cfg["universe"]["refresh_days"], exclude=protected_symbols(cfg))
         syms = [u["symbol"] for u in uni["symbols"]]
         store.log(f"Backtest: downloading {yrs}y daily candles for {len(syms)} symbols...")
         hist = daily_history(YahooData(), syms, period=f"{yrs}y")
-        res = run(cfg, hist)
+        res = run(cfg, hist, same_day_exit="--exit-same-day" in a)
         res.pop("curve"); res.pop("trades")
         print(json.dumps(res, indent=1))
     elif cmd == "universe":

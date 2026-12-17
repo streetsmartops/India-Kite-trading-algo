@@ -2,7 +2,8 @@
 Entry: verified crossover on day d-1's close -> buy at day d open.
 Exit : day high reaches the prior-252-session high OR the market-cap profit target
        (large/mid/small % above entry) -> sell at the lower level that was reached, or at the
-       open if the stock gapped above it. Cap classes use today's NSE lists (a small look-ahead bias)."""
+       open if the stock gapped above it. With same_day_exit, every buy is sold at that day's close
+       instead ("Exit today's trades" used every day) and the result is not saved. Cap classes use today's NSE lists (a small look-ahead bias)."""
 import json
 import math
 
@@ -14,7 +15,7 @@ from .strategy import evaluate_entry, profit_target_pct
 from .universe import cap_classes
 
 
-def run(cfg, hist, start_capital=None):
+def run(cfg, hist, start_capital=None, same_day_exit=False):
     cap = start_capital or cfg["starting_capital"]
     st = cfg["strategy"]
     lb, slow = st["high_lookback_days"], st["slow_sma"]
@@ -25,6 +26,8 @@ def run(cfg, hist, start_capital=None):
     pct = cfg["per_position_pct"] / 100
     caps = cap_classes()
     exits_by = {"52w_high": 0, "target": 0}
+    if same_day_exit:
+        exits_by["same_day"] = 0
     for i, d in enumerate(dates):
         # exits
         for s in list(pos):
@@ -83,6 +86,15 @@ def run(cfg, hist, start_capital=None):
                 tp = profit_target_pct(cfg, size)
                 pos[s] = {"qty": qty, "px": px, "date": str(d.date()), "buy_ch": ch, "cap": size,
                           "target": None if tp is None else px * (1 + tp / 100)}
+        for s in list(pos) if same_day_exit else ():
+            p = pos.pop(s)
+            px = float(hist[s].loc[d, "close"])
+            ch = delivery_charges("SELL", px * p["qty"])
+            cash += px * p["qty"] - ch
+            exits_by["same_day"] += 1
+            trades.append({"symbol": s, "cap": p["cap"], "exit_reason": "same_day", "entry": p["date"], "exit": p["date"], "qty": p["qty"],
+                           "entry_px": round(p["px"], 2), "exit_px": round(px, 2),
+                           "pnl": round((px - p["px"]) * p["qty"] - ch - p["buy_ch"], 2), "days": 0})
         mv = 0
         for s, p in pos.items():
             sub = hist[s].loc[:d]
@@ -114,5 +126,6 @@ def run(cfg, hist, start_capital=None):
                       "protected_excluded": len(cfg.get("protected_symbols", []))},
            "ran_at": pd.Timestamp.now().isoformat(timespec="minutes"),
            "trades": trades, "open_positions": open_pos, "curve": curve}
-    (DATA / "backtest.json").write_text(json.dumps(res, indent=1))
+    if not same_day_exit:
+        (DATA / "backtest.json").write_text(json.dumps(res, indent=1))
     return res

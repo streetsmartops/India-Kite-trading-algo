@@ -357,7 +357,7 @@ Run the algo in paper mode with Kite connected for at least a few weeks, and rea
 4. **Optional:** start live P&L from zero: dashboard → Settings → switch on the **Reset button** flag → **Reset app** (type `RESET`) → click **Resume** when ready. Paper history is archived in `data/archive/`.
 5. Run `kite-check` again. `trading_mode` should say **LIVE — real orders enabled**.
 
-To stop live trading at once, click **Pause** in the dashboard, or undo **either** switch. Emptying `KITE_LIVE_CONFIRM=` in `.env` takes effect at the next scan.
+To stop live trading at once, click **Pause** in the dashboard, or undo **either** switch. Emptying `KITE_LIVE_CONFIRM=` in `.env` takes effect at the next scan. To also sell what the algo bought today, click **Exit today's trades** before you undo either switch ([how it works](../runbook/RUNBOOK.md#exit-todays-trades-kill-switch-that-sells)).
 
 ---
 

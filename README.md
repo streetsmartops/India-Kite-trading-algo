@@ -9,6 +9,7 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your **Mac,
 - **Universe:** Nifty 50 by default. Nifty Next 50, Nifty 100, Midcap 150, Smallcap 250 and Microcap 250 can each be switched on from the dashboard.
 - **Feature flags:** lock or unlock dashboard editing of crossover settings, universe, protected holdings, max positions and capital, and the **Reset app** button (off by default).
 - **Reset app:** one button archives all trades and starts fresh with the algo capital, e.g. before going live.
+- **Exit today's trades:** a red kill-switch button that pauses trading and sells everything the algo bought today ([how it works](docs/runbook/RUNBOOK.md#exit-todays-trades-kill-switch-that-sells)).
 - **Protected holdings:** stocks you list are never bought or sold.
 - **Paper trading by default.**
 

@@ -19,6 +19,8 @@ How the app is put together, what each button calls, and how data moves through 
 
 ![API calls: each dashboard action, its local route, the engine command and what that calls](api-calls.png)
 
+**Exit today's trades** switches Pause on before it sells. It shares an order lock (`data/order.lock`) with the engine, so the two never send orders at the same time.
+
 ## Data flow
 
 ![Data flow of one scan: sell check, buy check, then saving the results](data-flow.png)

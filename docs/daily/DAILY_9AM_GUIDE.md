@@ -102,6 +102,9 @@ The algo simply won't trade that day. Your existing shares stay safe in your dem
 **How do I stop it immediately?**
 Click **Pause** on the dashboard. No new orders are placed. Click **Resume** to continue.
 
+**How do I sell everything it bought today?**
+Click the red **Exit today's trades** button, check the list, then click **Sell N stocks now**. It works from 09:15 to 15:30 while you're logged in to Kite. Trading then stays paused until you click **Resume**. Stocks bought on earlier days are kept. [More detail](../runbook/RUNBOOK.md#exit-todays-trades-kill-switch-that-sells)
+
 **Will it ever sell my protected stocks?**
 No. Anything listed in `protected_symbols` in `settings.json` is never bought or sold.
 

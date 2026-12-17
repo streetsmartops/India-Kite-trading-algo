@@ -154,6 +154,7 @@ Where the other guides say `.venv/bin/python -W ignore -m engine.cli …`, use `
 | One scan now | `.venv\Scripts\python -W ignore -m engine.cli scan --force` |
 | Kite health check | `.venv\Scripts\python -W ignore -m engine.cli kite-check` |
 | Pause / resume new orders | `.venv\Scripts\python -W ignore -m engine.cli pause` / `... resume` |
+| Sell everything bought today | `.venv\Scripts\python -W ignore -m engine.cli exit-today` (asks you to type `EXIT`) |
 | Next engine run | `Get-ScheduledTaskInfo 'KiteSmaAlgoIndia Engine'` (see *NextRunTime*) |
 | Start the engine now (e.g. after a reboot mid-day) | `Start-ScheduledTask 'KiteSmaAlgoIndia Engine'` |
 | Restart the dashboard | `Stop-ScheduledTask 'KiteSmaAlgoIndia Dashboard'; Start-ScheduledTask 'KiteSmaAlgoIndia Dashboard'` |
@@ -174,14 +175,14 @@ Windows shows no pop-up notifications from the algo. Check the dashboard instead
 
 ## 7. Emergency stop
 
-1. Click **Pause** on the dashboard (or run `.venv\Scripts\python -W ignore -m engine.cli pause`). No new orders are placed.
+1. Click **Pause** on the dashboard (or run `.venv\Scripts\python -W ignore -m engine.cli pause`). No new orders are placed. To also sell what the algo bought today, click **Exit today's trades** ([how it works](../runbook/RUNBOOK.md#exit-todays-trades-kill-switch-that-sells)).
 2. To stop the engine completely for today:
    ```powershell
    Stop-ScheduledTask 'KiteSmaAlgoIndia Engine'
    Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -like '*run-day*' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
    ```
 3. To stop future days as well: `Disable-ScheduledTask 'KiteSmaAlgoIndia Engine'`. Undo with `Enable-ScheduledTask`.
-4. Open positions stay in your Kite holdings. Exit them in Kite if needed.
+4. All other open positions stay in your Kite holdings. Exit them in Kite if needed.
 
 ---
 

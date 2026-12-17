@@ -105,6 +105,10 @@ EXECUTION & DATA
   saved to a git-ignored file with 600 permissions.
 - Live mode only if config "mode" == "live" AND env KITE_LIVE_CONFIRM equals an exact phrase.
   Otherwise in "live" config run monitor-only. Kill switch file pauses new orders.
+- "Exit today's trades": pause first, then sell only positions opened today, never protected or older
+  ones. Cap each sell at today's CNC quantity in Kite. Send all LIMIT sells together; cancel and retry
+  unfilled ones at 0.5%, 1%, 2% below LTP. Never resend an order whose state is unknown. Stay paused
+  until Resume. A cross-process lock keeps the engine and the exit from selling the same shares twice.
   Max orders per day and max order value guards.
 
 SCHEDULE (macOS launchd)
@@ -119,7 +123,7 @@ DASHBOARD (Node.js, no npm dependencies, use built-in node:sqlite)
   algo buy/sell markers, and the 9 checks at signal time and on the latest candle),
   Positions (size class and progress to the nearer exit), Signals (expandable verification checks),
   Orders, Weekly reports (list + embedded view), Test run (backtest), Setup & help.
-- Buttons: Run scan now, Pause/Resume, Log in to Kite, Test Kite (read-only health check). Light and dark mode. Auto-refresh.
+- Buttons: Run scan now, Pause/Resume, Exit today's trades (with a review dialog), Log in to Kite, Test Kite (read-only health check). Light and dark mode. Auto-refresh.
 
 TESTING
 - A daily-bar backtest of the exact same rules over 3 years: signal on day d-1 close, buy at

@@ -95,6 +95,13 @@ async function loadState() {
     `<span class="badge">Data: ${esc(m.data_source || '—')} · ${esc(m.universe_size || '—')} stocks</span>`,
   ].join('');
   $('#btnPause').textContent = S.paused ? 'Resume' : 'Pause';
+  const x = S.exitToday, xb = $('#btnExit');  // absent until the dashboard server is restarted after an update
+  xb.hidden = !x;
+  if (x) {
+    xb.disabled = x.running || !x.count;
+    xb.textContent = x.running ? 'Exiting…' : `Exit today's trades${x.count ? ` (${x.count})` : ''}`;
+    xb.title = x.count ? 'Pause trading and sell everything the algo bought today' : 'The algo holds nothing bought today';
+  }
   $('#btnLogin').style.display = S.kite.loggedIn ? 'none' : '';
   $('#tiles').innerHTML = [
     tile('Equity', inr(k.equity), `started with ${inr(k.start)}`),
@@ -209,6 +216,40 @@ async function act(btn, url, label) {
 }
 $('#btnScan').onclick = e => act(e.target, '/api/scan', 'Scanning…');
 $('#btnPause').onclick = e => act(e.target, S?.paused ? '/api/resume' : '/api/pause', '…');
+
+// ---------- kill switch: pause, then sell everything bought today
+$('#btnExit').onclick = async () => {
+  const d = $('#exitDlg'), box = $('#exitBody');
+  const closeRow = '<div class="reset-row"><button type="button" id="exitClose">Close</button></div>';
+  const wireClose = () => { $('#exitClose').onclick = () => d.close(); };
+  box.innerHTML = '<div class="empty">Checking today\'s trades…</div>';
+  d.showModal();
+  let p;
+  try { p = await get('/api/exit-today'); } catch (e) { p = { error: String(e) }; }
+  if (p.error) { box.innerHTML = `<div class="msg e">${esc(p.error)}</div>` + closeRow; return wireClose(); }
+  const live = p.mode === 'live', val = p.sell.reduce((s, r) => s + r.qty * r.last_price, 0), pnl = p.sell.reduce((s, r) => s + r.qty * (r.last_price - r.avg_price), 0);
+  const skip = p.skip.map(s => `<div class="msg w"><b>${esc(s.symbol)}</b> will not be sold: ${esc(s.why)}.</div>`).join('');
+  box.innerHTML = (p.sell.length ? `<div class="scroll"><table><tr><th>Bought today</th><th class="n">Qty</th><th class="n">Avg</th><th class="n">Last scan price</th><th class="n">P&amp;L</th></tr>`
+    + p.sell.map(r => { const g = (r.last_price - r.avg_price) * r.qty; return `<tr><td><b>${esc(r.symbol)}</b></td><td class="n">${r.qty}</td><td class="n">${r.avg_price.toFixed(2)}</td><td class="n">${r.last_price.toFixed(2)}</td><td class="n ${cls(g)}">${inr(g)}</td></tr>`; }).join('')
+    + `<tr><td colspan="3"><b>About ${inr(val)}</b></td><td></td><td class="n ${cls(pnl)}"><b>${inr(pnl)}</b></td></tr></table></div>` : '')
+    + skip + p.blockers.map(b => `<div class="msg e">${esc(b)}</div>`).join('')
+    + (p.allowed ? `<ul><li>${live ? '<b>Real sell orders go to Kite.</b> This cannot be undone.' : 'Paper mode: no real orders.'}</li>
+      <li>Trading is paused first and <b>stays paused</b> until you click Resume.</li>
+      ${p.older ? `<li>${p.older} older position(s) are kept. While paused, they will not sell at their targets either.</li>` : ''}
+      ${live ? '<li>Limit orders, up to 2% below the live price. It can take about 2 minutes.</li>' : ''}</ul>
+      <div class="reset-row"><button type="button" id="exitClose" autofocus>Cancel</button><button type="button" class="danger" id="exitGo">${live ? 'Sell' : 'Paper-sell'} ${p.sell.length} stock${p.sell.length > 1 ? 's' : ''} now</button></div>` : closeRow);
+  wireClose();
+  if (!p.allowed) return;
+  $('#exitGo').onclick = async () => {
+    $('#exitGo').disabled = $('#exitClose').disabled = true; $('#exitGo').textContent = 'Selling…';
+    let r;
+    try { r = await postJson('/api/exit-today', { confirm_text: 'EXIT' }); }
+    catch { r = { errors: ['The dashboard stopped answering. The exit may still be running: check the Orders tab and Kite.'] }; }
+    box.innerHTML = `<div class="msg ${r.ok ? 'ok' : 'e'}">${esc(r.message || (r.errors || ['Exit failed']).join(' '))}</div>`
+      + (r.rows?.length ? `<table><tr><th>Stock</th><th class="n">Sold</th><th class="n">Value</th><th>Note</th></tr>` + r.rows.map(o => `<tr><td><b>${esc(o.symbol)}</b></td><td class="n ${o.sold >= o.qty ? 'up' : 'down'}">${o.sold} / ${o.qty}</td><td class="n">${o.value ? inr(o.value) : '—'}</td><td>${esc(o.why)}</td></tr>`).join('') + '</table>' : '') + closeRow;
+    wireClose(); await loadState(); load(cur());
+  };
+};
 async function kiteCheck(btn) {
   btn.disabled = true; const t = btn.textContent; btn.textContent = 'Testing…';
   document.querySelector('#tabs button[data-tab="setup"]').click();

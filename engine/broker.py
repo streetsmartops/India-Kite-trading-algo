@@ -5,9 +5,11 @@ import time
 
 from . import store
 from .config import KILL_SWITCH, protected_symbols, ProtectedSymbolError
+from .lock import order_lock
 from .market_hours import now_ist
 
 TAG = "smaalgo"
+FINAL = ("COMPLETE", "REJECTED", "CANCELLED")
 
 
 def tick_for(price):
@@ -56,7 +58,10 @@ def _book_fill(mode, sym, side, qty, price, fill, reason, broker_id, h52=None):
             p = c.execute("SELECT * FROM positions WHERE symbol=?", (sym,)).fetchone()
             pnl = round((fill - p["avg_price"]) * qty - charges, 2)
             cash += value - charges
-            c.execute("DELETE FROM positions WHERE symbol=?", (sym,))
+            if qty < p["qty"]:  # partly filled: keep tracking the rest
+                c.execute("UPDATE positions SET qty=qty-? WHERE symbol=?", (qty, sym))
+            else:
+                c.execute("DELETE FROM positions WHERE symbol=?", (sym,))
         c.execute("UPDATE meta SET value=? WHERE key='cash'", (str(round(cash, 2)),))
         c.execute("""INSERT INTO orders(ts,mode,symbol,exchange,side,qty,price,fill_price,charges,status,broker_order_id,reason,pnl)
                      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -64,6 +69,10 @@ def _book_fill(mode, sym, side, qty, price, fill, reason, broker_id, h52=None):
                    "COMPLETE", broker_id, reason, pnl))
     store.log(f"{mode.upper()} {side} {qty} {sym} @ {fill:.2f} ({reason})")
     return True
+
+
+def held_qty(sym):
+    return next((p["qty"] for p in store.positions() if p["symbol"] == sym), 0)
 
 
 class PaperBroker:
@@ -80,11 +89,18 @@ class PaperBroker:
 
     def buy(self, sym, qty, ltp, reason, h52=None):
         guard(sym, "BUY")
-        return _book_fill("paper", sym, "BUY", qty, ltp, round(ltp * (1 + self.slip), 2), reason, "PAPER", h52)
+        with order_lock():
+            if KILL_SWITCH.exists():
+                self.last_error = "trading is paused"
+                return False
+            return _book_fill("paper", sym, "BUY", qty, ltp, round(ltp * (1 + self.slip), 2), reason, "PAPER", h52)
 
     def sell(self, sym, qty, ltp, reason):
         guard(sym, "SELL")
-        return _book_fill("paper", sym, "SELL", qty, ltp, round(ltp * (1 - self.slip), 2), reason, "PAPER")
+        with order_lock():
+            if held_qty(sym) < qty:  # sold by "Exit today's trades" while this scan was running
+                return False
+            return _book_fill("paper", sym, "SELL", qty, ltp, round(ltp * (1 - self.slip), 2), reason, "PAPER")
 
 
 class KiteBroker:
@@ -95,6 +111,12 @@ class KiteBroker:
         self.buf = cfg["execution"]["limit_buffer_pct"] / 100
 
     def _place(self, sym, side, qty, ltp, reason, h52=None):
+        with order_lock():
+            if side == "SELL" and held_qty(sym) < qty:  # sold by "Exit today's trades" while this scan was running
+                return False
+            return self._send(sym, side, qty, ltp, reason, h52)
+
+    def _send(self, sym, side, qty, ltp, reason, h52):
         guard(sym, side)  # checked again right before any real order is sent
         tick = (self.data.tick_size(sym) if hasattr(self.data, "tick_size") else None) or tick_for(ltp)
         px = round_tick(ltp * (1 + self.buf) if side == "BUY" else ltp * (1 - self.buf), tick, up=side == "BUY")
@@ -113,23 +135,37 @@ class KiteBroker:
             return False
         for _ in range(30):  # wait up to ~60s for fill
             time.sleep(2)
-            hist = k.order_history(oid)
-            st = hist[-1]["status"]
-            if st == "COMPLETE":
-                fill = float(hist[-1]["average_price"])
-                filled = int(hist[-1]["filled_quantity"])
-                return _book_fill("live", sym, side, filled, px, fill, reason, oid, h52)
-            if st in ("REJECTED", "CANCELLED"):
-                self._reject(sym, side, qty, px, f"{reason} | {st}: {hist[-1].get('status_message')}", oid)
-                self.last_error = f"order {st.lower()}: {hist[-1].get('status_message')}"
-                return False
+            o = self._order(oid)
+            if o and o["status"] in FINAL:
+                break
+        else:
+            try:
+                k.cancel_order(k.VARIETY_REGULAR, oid)
+            except Exception:
+                pass
+            for _ in range(5):  # it may have filled, fully or partly, just before the cancel
+                o = self._order(oid)
+                if o and o["status"] in FINAL:
+                    break
+                time.sleep(1)
+        filled = int((o or {}).get("filled_quantity") or 0)
+        ok = filled > 0 and _book_fill("live", sym, side, filled, px, float(o["average_price"]), reason, oid, h52)
+        if filled < qty:
+            if not o or o["status"] not in FINAL:
+                why = "could not confirm the order's final state - CHECK IT IN KITE"
+            elif o["status"] == "REJECTED":
+                why = f"order rejected: {o.get('status_message')}"
+            else:
+                why = f"{filled} of {qty} filled, the rest cancelled" if filled else f"{sym} not filled in 60s, cancelled"
+            self._reject(sym, side, qty - filled, px, f"{reason} | {why}", oid)
+            self.last_error = why
+        return ok
+
+    def _order(self, oid):
         try:
-            k.cancel_order(k.VARIETY_REGULAR, oid)
-        except Exception:
-            pass
-        self._reject(sym, side, qty, px, f"{reason} | not filled in 60s, cancelled", oid)
-        self.last_error = f"{sym} not filled in 60s, cancelled"
-        return False
+            return self.kite.order_history(oid)[-1]
+        except Exception:  # network blip: ask again
+            return None
 
     def _reject(self, sym, side, qty, px, why, oid=""):
         with store.conn() as c:

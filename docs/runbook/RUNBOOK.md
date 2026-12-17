@@ -125,6 +125,33 @@ The engine starts by itself at 09:10 on weekdays. Open the dashboard whenever yo
 Buttons:
 - **Run scan now** runs one cycle. In paper mode it ignores the entry time window; in live mode it respects it.
 - **Pause / Resume** is the kill switch for **new orders**. Positions are kept and prices are still tracked. It's the same as `PY pause` / `PY resume`, which create or delete `data/PAUSED`.
+- **Exit today's trades** pauses trading **and sells** everything the algo bought today. See below.
+
+### Exit today's trades (kill switch that sells)
+
+The red **Exit today's trades (N)** button at the top of every page, where N is how many stocks the algo bought today and still holds. Use it any time from 09:15 to 15:30 IST on a trading day.
+
+1. Click it. Nothing is sold yet: you see each stock, its quantity and its profit or loss at the last scan.
+2. Click **Sell N stocks now**. The app **pauses trading first**, then sends all the sell orders at once.
+3. The result shows how many shares of each stock were sold, and the reason for anything that wasn't.
+
+| | What happens |
+|---|---|
+| **Sold** | Only stocks the algo bought **today** |
+| **Not sold** | Older positions, protected holdings, and shares you bought yourself |
+| **Price** | Limit orders 0.5% below the live price. What isn't sold in about 20 s is cancelled and retried at 1%, then 2%. Nothing is sold lower than that |
+| **Daily order cap** | Doesn't apply to this exit |
+| **Afterwards** | Trading stays **paused** until you click **Resume**. While paused, older positions don't sell at their targets either |
+| **After Resume** | The algo may buy other stocks, because slots are free. It doesn't buy the same stock again on the same signal |
+| **Paper mode** | Works the same with pretend trades, at any hour |
+
+Good to know:
+- **You must be logged in to Kite.** Without a login the button explains that and sells nothing.
+- **Sold some by hand already?** The app checks today's positions in Kite and never sells more than is left there.
+- **Some stocks can't be sold on the day they're bought** (trade-to-trade stocks), and a stock at its lower circuit has no buyers. These show as not sold.
+- **"CHECK KITE"** means Kite didn't confirm the order. It isn't sent again automatically. Look at the order in Kite first, then click Exit again if needed.
+- **Charges:** Zerodha treats a same-day buy and sell as intraday. The app still records its usual delivery estimate, so your contract note will differ slightly.
+- From a terminal: `PY exit-today` lists the stocks and asks you to type `EXIT`.
 
 ## 4. Going live
 
@@ -150,7 +177,8 @@ To go back to paper: set `"mode": "paper"`, or clear `KITE_LIVE_CONFIRM`. Either
 
 ### Order handling in live mode
 - CNC delivery **LIMIT** orders at last price ±0.5%, rounded to the instrument's tick size. They're tagged `smaalgo`, so you can filter them in Kite.
-- If an order isn't filled within 60 s, it's cancelled and logged as `REJECTED` with the reason.
+- If an order isn't filled within 60 s, it's cancelled and logged as `REJECTED` with the reason. Shares that did fill before the cancel are recorded as bought or sold.
+- Only one order is sent at a time, even if a scan and an exit run together (`data/order.lock`).
 - Guards: `max_orders_per_day` (10) and `max_order_value` (₹15,000).
 - **The daily cap counts every buy order sent, rejected ones included,** so a broker that keeps refusing orders can't be hammered. Sells count only accepted orders, so failed buys never block an exit.
 - **If a buy fails** (refused by Kite, rejected, or not filled in 60 s), the algo stops buying for that scan and waits **15 minutes** before trying again. The dashboard shows **Buys stopped: order refused** (hover for Kite's message), and the Engine log says when the next try is. Sells continue.
@@ -334,8 +362,11 @@ PY scan --force          # one cycle, ignore entry window (paper testing)
 PY run-day               # the full weekday loop (what launchd runs)
 PY report                # write this week's report
 PY backtest 3            # replay the rules over the last 3 years
+PY backtest 3 --exit-same-day   # what if every buy were sold the same day (prints only, not saved)
 PY universe              # refresh constituents
-PY pause | PY resume     # kill switch
+PY pause | PY resume     # kill switch: no new orders, positions kept
+PY exit-today-preview    # what Exit today's trades would sell, and anything blocking it (JSON)
+PY exit-today            # pause, then sell everything bought today (asks you to type EXIT)
 PY reset-preview         # what a reset would archive, and anything blocking it (JSON)
 echo '{"confirm_text":"RESET"}' | PY reset   # archive trades and start fresh (needs features.allow_reset)
 PY login-url             # print Kite login URL
@@ -378,9 +409,10 @@ PY login-url             # print Kite login URL
 
 ## 9. Emergency stop
 
-1. Click **Pause** in the dashboard (or run `PY pause`). No new orders are placed.
+1. **To stop new orders:** click **Pause** in the dashboard (or run `PY pause`). Positions are kept.
+   **To also sell what the algo bought today:** click **Exit today's trades** ([how it works](#exit-todays-trades-kill-switch-that-sells)).
 2. To stop the engine completely: Mac `launchctl bootout gui/$(id -u)/com.kitesmaalgo.india.engine`; Linux `systemctl --user stop kitesmaalgo-india-engine` (add `systemctl --user disable --now kitesmaalgo-india-engine.timer` to stop future days); Windows: see [Windows guide → Emergency stop](../windows/WINDOWS_GUIDE.md#7-emergency-stop)
-3. Open positions stay in your Kite holdings. Exit them manually in Kite if needed, and they'll stop being tracked once sold.
+3. All other open positions stay in your Kite holdings. Exit them manually in Kite if needed, and they'll stop being tracked once sold.
 
 ## 10. Versions and releases
 
