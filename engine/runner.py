@@ -52,147 +52,201 @@ def _block_buys(why, skipped, kind="margin"):
 
 
 def cycle(cfg, force=False):
+    """One scan, run every 5 minutes while the market is open:
+
+      1. pick the broker: paper, live, or none (live without a login or confirmation = watch only)
+      2. load the stock list and two years of daily prices
+      3. SELL any position that reached its 52-week high or profit target
+      4. BUY verified crossovers, while there are free slots, money and order budget
+      5. save the account value and the scan's details for the dashboard
+
+    Returns the account value (cash + holdings at the latest price)."""
     store.init(cfg["starting_capital"])
-    t0 = time.time()
+    started = time.time()
     src = get_source(cfg)
-    want_live = cfg.get("mode") == "live"
-    if want_live and live_enabled(cfg) and isinstance(src, KiteData):
-        broker = KiteBroker(src.kite, src, cfg)
-    elif want_live:
-        broker = None
-        store.log("LIVE mode requested but Kite login/confirmation missing - monitoring only, no orders.", "WARN")
-    else:
-        broker = PaperBroker()
+    broker = _pick_broker(cfg, src)
     paused = KILL_SWITCH.exists()
     if paused:
         store.log("Engine PAUSED (kill switch) - monitoring only.", "WARN")
+    can_trade = broker is not None and not paused
 
     protected = protected_symbols(cfg)
     uni = build_universe(cfg["universe"].get("indices") or ["NIFTY50"], cfg["universe"]["refresh_days"], exclude=protected)
     syms = [u["symbol"] for u in uni["symbols"]]
-    pos = store.positions()
-    held = {p["symbol"] for p in pos}
+    held = {p["symbol"] for p in store.positions()}
     hist = daily_history(src, sorted(set(syms) | held))
-    lb = cfg["strategy"]["high_lookback_days"]
-
-    # ---- exits: 52-week high OR market-cap profit target ----------------------
     caps = cap_classes()
-    for p in pos:  # positions bought before v1.7 get their class now
-        if not p.get("cap_class"):
-            p["cap_class"] = caps.get(p["symbol"], "small")
-            with store.conn() as c:
-                c.execute("UPDATE positions SET cap_class=? WHERE symbol=?", (p["cap_class"], p["symbol"]))
-    ltps = src.ltp(sorted(held)) if held else {}
-    for p in pos:
-        sym, ltp = p["symbol"], ltps.get(p["symbol"])
-        if sym.upper() in protected:
-            continue  # CORE holding: never sold, not even at the 52-week high
-        if sym not in hist or ltp is None:
-            continue
-        h52 = high_52w(hist[sym], lb)
-        with store.conn() as c:
-            c.execute("UPDATE positions SET last_price=?, high_52w=?, updated_at=? WHERE symbol=?",
-                      (ltp, h52, now_ist().isoformat(), sym))
-        reason = should_exit(p, ltp, h52, cfg)
-        if reason and broker and not paused:
-            if store.orders_today() < cfg["execution"]["max_orders_per_day"]:  # accepted orders only: exits first
-                broker.sell(sym, p["qty"], ltp, reason)
 
-    # ---- entries: verified SMA crossover ------------------------------------
-    ex = cfg["execution"]
-    bought = 0
-    if (force or in_window(*ex["entry_window_ist"])) and broker and not paused:
-        pos = store.positions()
-        held = {p["symbol"] for p in pos}
-        slots = cfg["max_positions"] - len(pos)
-        fast, slow = cfg["strategy"]["fast_sma"], cfg["strategy"]["slow_sma"]
-        age = cfg["verification"]["max_crossover_age_sessions"]
-        cands = [s for s in syms if s not in held and s.upper() not in protected and s in hist and len(hist[s]) > slow + 2
-                 and find_crossover(hist[s], fast, slow, age) is not None]
-        cltp = src.ltp(cands) if cands else {}
-        sigs = []
-        for s in cands:
-            sig = evaluate_entry(s, hist[s], cltp.get(s), cfg, now_ist().date())
-            prev = _last_signal(s, sig["date"])
-            if prev and prev["action"] in ("BUY",):
-                continue
-            sig["action"] = "VERIFIED" if sig["verified"] else "REJECTED"
-            if not prev or prev["verified"] != int(sig["verified"]):
-                store.record_signal(s, sig)
-            if sig["verified"]:
-                sigs.append(sig)
-        sigs.sort(key=lambda x: x["spread_pct"], reverse=True)
-        n_verified = len(sigs)
-        equity = store.snapshot_equity()
-        funds, blocked, note = None, False, ""
-        retry_at = store.get_meta("buy_retry_after", "")
-        if sigs and slots <= 0:
-            note = f" (no free slots: {len(pos)}/{cfg['max_positions']} positions held)"
-        elif sigs and retry_at and now_ist().isoformat() < retry_at:
-            note = f" (buys on hold until {retry_at[11:16]} after a failed order)"
-            blocked, sigs = True, []
-        if sigs and slots > 0:
-            raw = broker.available_funds()
-            funds = None if raw is None else raw - float(ex.get("margin_reserve", 0) or 0)
-            if funds is None or funds <= 0:
-                why = ("Kite margin could not be read" if funds is None else
-                       f"margin exhausted: ₹{max(raw, 0):,.0f} free, reserve ₹{float(ex.get('margin_reserve', 0) or 0):,.0f}")
-                _block_buys(why, len(sigs))
-                blocked, sigs = True, []
-        for sig in sigs:
-            if slots <= 0:
-                break
-            if KILL_SWITCH.exists():  # paused after this scan started
-                note, blocked = " (stopped: trading was paused during the scan)", True
-                break
-            if store.orders_today(include_rejected=True) >= ex["max_orders_per_day"]:
-                note = f" (daily order cap {ex['max_orders_per_day']} reached, rejected orders included)"
-                break
-            ltp = sig["ltp"] or sig["close"]
-            cap = min(equity * cfg["per_position_pct"] / 100, ex["max_order_value"])
-            alloc = min(funds, cap)
-            qty = math.floor(alloc / (ltp * broker.cost_factor))
-            if qty < 1:
-                if funds < ltp * broker.cost_factor:  # the money is what ran out, not the per-stock limit
-                    _block_buys(f"margin exhausted: ₹{funds:,.0f} left can't buy 1 share of {sig['symbol']} @ {ltp:,.2f}",
-                                len(sigs) - sigs.index(sig))
-                    blocked = True
-                    break
-                store.log(f"Skip {sig['symbol']}: per-stock limit ₹{cap:,.0f} can't buy 1 share @ {ltp:,.2f}")
-                continue
-            ok = broker.buy(sig["symbol"], qty, ltp,
-                            f"SMA{fast}/{slow} cross {sig['date']} verified ({len(sig['checks'])} checks)", sig["high_52w"])
-            sig["action"] = "BUY" if ok else "BUY_FAILED"
-            store.record_signal(sig["symbol"], sig)
-            if not ok:  # stop here: don't fire the rest of the list at a broker that is refusing orders
-                why = getattr(broker, "last_error", "") or f"buy of {sig['symbol']} failed"
-                until = (now_ist() + timedelta(minutes=BUY_RETRY_MINUTES)).isoformat(timespec="seconds")
-                store.set_meta("buy_retry_after", until)
-                _block_buys(f"{why} - next try at {until[11:16]}", len(sigs) - sigs.index(sig) - 1, kind="rejected")
-                note = f" (stopped after a failed order; retry at {until[11:16]})"
-                blocked = True
-                break
-            if ok:
-                with store.conn() as c:
-                    c.execute("UPDATE positions SET cap_class=? WHERE symbol=?",
-                              (caps.get(sig["symbol"], "small"), sig["symbol"]))
-                slots -= 1
-                bought += 1
-                funds -= qty * ltp * broker.cost_factor
-        store.log(f"Scan: {len(cands)} crossover candidates, {n_verified} verified, {bought} bought{note}.")
-        if not blocked and funds is not None:
-            if store.get_meta("buy_block", ""):
-                store.log("Buys resumed.")
-            store.set_meta("buy_block", "")  # money was available and no order failed this scan
+    _sell_check(cfg, src, broker if can_trade else None, hist, caps, protected)
+    if can_trade and (force or in_window(*cfg["execution"]["entry_window_ist"])):
+        _buy_check(cfg, src, broker, hist, caps, syms, protected)
 
-    eq = store.snapshot_equity()
+    equity = store.snapshot_equity()
     store.set_meta("last_cycle", now_ist().isoformat(timespec="seconds"))
     store.set_meta("data_source", src.name)
     store.set_meta("mode", "live" if isinstance(broker, KiteBroker) else ("paper" if broker else "live-monitor"))
     store.set_meta("universe_size", len(syms))
     store.set_meta("universe_sources", json.dumps(uni["sources"]))
-    store.set_meta("last_cycle_secs", round(time.time() - t0, 1))
-    return eq
+    store.set_meta("last_cycle_secs", round(time.time() - started, 1))
+    return equity
+
+
+def _pick_broker(cfg, src):
+    """PaperBroker in paper mode. KiteBroker only when live mode, KITE_LIVE_CONFIRM and today's Kite
+    login are all in place. None means "live, but watch only": prices update, no orders."""
+    if cfg.get("mode") != "live":
+        return PaperBroker()
+    if live_enabled(cfg) and isinstance(src, KiteData):
+        return KiteBroker(src.kite, src, cfg)
+    store.log("LIVE mode requested but Kite login/confirmation missing - monitoring only, no orders.", "WARN")
+    return None
+
+
+# ---------- step 3: sells
+def _sell_check(cfg, src, broker, hist, caps, protected):
+    """Update every position's price and 52-week high, and sell those that reached an exit.
+    broker=None (paused or watch only): prices are still updated, nothing is sold."""
+    positions = store.positions()
+    for p in positions:  # positions bought before v1.7 get their size class now
+        if not p.get("cap_class"):
+            p["cap_class"] = caps.get(p["symbol"], "small")
+            with store.conn() as c:
+                c.execute("UPDATE positions SET cap_class=? WHERE symbol=?", (p["cap_class"], p["symbol"]))
+    held = sorted(p["symbol"] for p in positions)
+    prices = src.ltp(held) if held else {}
+    lookback = cfg["strategy"]["high_lookback_days"]
+    for p in positions:
+        sym, ltp = p["symbol"], prices.get(p["symbol"])
+        if sym.upper() in protected:
+            continue  # CORE holding: never sold, not even at the 52-week high
+        if sym not in hist or ltp is None:
+            continue
+        h52 = high_52w(hist[sym], lookback)
+        with store.conn() as c:
+            c.execute("UPDATE positions SET last_price=?, high_52w=?, updated_at=? WHERE symbol=?",
+                      (ltp, h52, now_ist().isoformat(), sym))
+        reason = should_exit(p, ltp, h52, cfg)
+        if reason and broker:
+            if store.orders_today() < cfg["execution"]["max_orders_per_day"]:  # accepted orders only
+                broker.sell(sym, p["qty"], ltp, reason)
+
+
+# ---------- step 4: buys
+def _buy_check(cfg, src, broker, hist, caps, syms, protected):
+    """Find verified crossovers, then buy the strongest ones while there is room, money and order budget.
+    Ends with one "Scan: ..." log line saying how many were found, verified and bought, and why it stopped."""
+    positions = store.positions()
+    slots = cfg["max_positions"] - len(positions)
+    candidates, signals = _find_signals(cfg, src, hist, syms, protected, {p["symbol"] for p in positions})
+    n_verified = len(signals)
+    equity = store.snapshot_equity()
+
+    note, blocked = _why_no_buys(cfg, signals, slots, len(positions))
+    funds, bought = None, 0
+    if signals and not note:
+        funds, blocked = _money_to_spend(cfg, broker, len(signals))
+        if not blocked:
+            bought, note, blocked = _place_buys(cfg, broker, signals, slots, funds, equity, caps)
+
+    store.log(f"Scan: {len(candidates)} crossover candidates, {n_verified} verified, {bought} bought{note}.")
+    if not blocked and funds is not None:  # money was available and no order failed this scan
+        if store.get_meta("buy_block", ""):
+            store.log("Buys resumed.")
+        store.set_meta("buy_block", "")
+
+
+def _find_signals(cfg, src, hist, syms, protected, held):
+    """Stocks with a fresh fast/slow SMA crossover, each run through the 9 checks.
+    Every new or changed result goes to the Signals tab. Returns (candidates, verified signals,
+    strongest first). A signal already bought is skipped, so it is never bought twice."""
+    fast, slow = cfg["strategy"]["fast_sma"], cfg["strategy"]["slow_sma"]
+    max_age = cfg["verification"]["max_crossover_age_sessions"]
+    candidates = [s for s in syms
+                  if s not in held and s.upper() not in protected and s in hist and len(hist[s]) > slow + 2
+                  and find_crossover(hist[s], fast, slow, max_age) is not None]
+    prices = src.ltp(candidates) if candidates else {}
+    verified = []
+    for s in candidates:
+        sig = evaluate_entry(s, hist[s], prices.get(s), cfg, now_ist().date())
+        prev = _last_signal(s, sig["date"])
+        if prev and prev["action"] in ("BUY",):
+            continue
+        sig["action"] = "VERIFIED" if sig["verified"] else "REJECTED"
+        if not prev or prev["verified"] != int(sig["verified"]):
+            store.record_signal(s, sig)
+        if sig["verified"]:
+            verified.append(sig)
+    verified.sort(key=lambda x: x["spread_pct"], reverse=True)
+    return candidates, verified
+
+
+def _why_no_buys(cfg, signals, slots, n_held):
+    """Reasons not to buy this scan, checked before asking for money. Returns (note for the log, blocked)."""
+    if signals and slots <= 0:
+        return f" (no free slots: {n_held}/{cfg['max_positions']} positions held)", False
+    retry_at = store.get_meta("buy_retry_after", "")
+    if signals and retry_at and now_ist().isoformat() < retry_at:
+        return f" (buys on hold until {retry_at[11:16]} after a failed order)", True
+    return "", False
+
+
+def _money_to_spend(cfg, broker, n_signals):
+    """Free money minus margin_reserve: the algo's cash in paper mode; the smaller of that and the free
+    Kite margin in live mode. Returns (funds, blocked). Blocked when Kite can't be asked or nothing is left."""
+    reserve = float(cfg["execution"].get("margin_reserve", 0) or 0)
+    raw = broker.available_funds()
+    funds = None if raw is None else raw - reserve
+    if funds is not None and funds > 0:
+        return funds, False
+    why = ("Kite margin could not be read" if funds is None else
+           f"margin exhausted: ₹{max(raw, 0):,.0f} free, reserve ₹{reserve:,.0f}")
+    _block_buys(why, n_signals)
+    return funds, True
+
+
+def _place_buys(cfg, broker, signals, slots, funds, equity, caps):
+    """Buy the signals in order. Stops at the first of: no slots left, trading paused, daily order cap,
+    money used up, or a failed order (then no buys for BUY_RETRY_MINUTES).
+    Returns (number bought, note for the log, blocked)."""
+    ex = cfg["execution"]
+    fast, slow = cfg["strategy"]["fast_sma"], cfg["strategy"]["slow_sma"]
+    bought = 0
+    for i, sig in enumerate(signals):
+        left = len(signals) - i  # this signal and the ones after it
+        if slots <= 0:
+            break
+        if KILL_SWITCH.exists():  # paused after this scan started
+            return bought, " (stopped: trading was paused during the scan)", True
+        if store.orders_today(include_rejected=True) >= ex["max_orders_per_day"]:
+            return bought, f" (daily order cap {ex['max_orders_per_day']} reached, rejected orders included)", False
+
+        sym, ltp = sig["symbol"], sig["ltp"] or sig["close"]
+        per_stock = min(equity * cfg["per_position_pct"] / 100, ex["max_order_value"])
+        qty = math.floor(min(funds, per_stock) / (ltp * broker.cost_factor))
+        if qty < 1:
+            if funds < ltp * broker.cost_factor:  # the money is what ran out, not the per-stock limit
+                _block_buys(f"margin exhausted: ₹{funds:,.0f} left can't buy 1 share of {sym} @ {ltp:,.2f}", left)
+                return bought, "", True
+            store.log(f"Skip {sym}: per-stock limit ₹{per_stock:,.0f} can't buy 1 share @ {ltp:,.2f}")
+            continue
+
+        ok = broker.buy(sym, qty, ltp, f"SMA{fast}/{slow} cross {sig['date']} verified ({len(sig['checks'])} checks)",
+                        sig["high_52w"])
+        sig["action"] = "BUY" if ok else "BUY_FAILED"
+        store.record_signal(sym, sig)
+        if not ok:  # don't fire the rest of the list at a broker that is refusing orders
+            why = getattr(broker, "last_error", "") or f"buy of {sym} failed"
+            until = (now_ist() + timedelta(minutes=BUY_RETRY_MINUTES)).isoformat(timespec="seconds")
+            store.set_meta("buy_retry_after", until)
+            _block_buys(f"{why} - next try at {until[11:16]}", left - 1, kind="rejected")
+            return bought, f" (stopped after a failed order; retry at {until[11:16]})", True
+
+        with store.conn() as c:
+            c.execute("UPDATE positions SET cap_class=? WHERE symbol=?", (caps.get(sym, "small"), sym))
+        slots -= 1
+        bought += 1
+        funds -= qty * ltp * broker.cost_factor
+    return bought, "", False
 
 
 def _keep_awake():
