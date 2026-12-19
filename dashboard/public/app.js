@@ -56,6 +56,7 @@ function lineChart(el, pts, { baseline } = {}) {
 }
 
 const CAPL = { large: 'Large', mid: 'Mid', small: 'Small' };
+const capBadge = c => c ? `<span class="capb">${CAPL[c]}</span>` : '';  // size class next to a symbol
 function exitInfo(p) {  // nearer of the 52-week high and the size-class profit target
   const h52 = p.high_52w || p.high_52w_at_entry;
   const t = S?.config.exit?.profit_target_pct || { large: 4.98, mid: 9.98, small: 19.98 };
@@ -67,15 +68,24 @@ function exitInfo(p) {  // nearer of the 52-week high and the size-class profit 
 function tile(k, v, s = '', c = '') { return `<div class="tile"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="s">${s}</div></div>`; }
 
 function posTable(pos, full) {
-  if (!pos.length) return '<div class="empty">No open positions. The algo buys when a verified ${smaLbl()} SMA crossover appears.</div>';
+  if (!pos.length) return `<div class="empty">No open positions. The algo buys when a verified ${smaLbl()} SMA crossover appears.</div>`;
   return `<table><tr><th>Symbol</th><th class="n">Qty</th><th class="n">Avg</th><th class="n">Last</th><th class="n">P&amp;L</th>${full ? '<th class="n">Sells at</th><th>Progress to exit</th><th>Since</th>' : '<th>To exit</th>'}</tr>` +
     pos.map(p => {
       const last = p.last_price || p.avg_price, pnl = (last - p.avg_price) * p.qty;
       const ex = exitInfo(p), tgt = ex.price, prog = tgt ? Math.max(0, Math.min(100, (last - p.avg_price) / (tgt - p.avg_price) * 100)) : 0;
       const gap = tgt ? (tgt / last - 1) * 100 : null;
-      return `<tr><td><b>${esc(p.symbol)}</b>${p.cap_class ? `<span class="capb">${CAPL[p.cap_class]}</span>` : ''}</td><td class="n">${p.qty}</td><td class="n">${p.avg_price.toFixed(2)}</td><td class="n">${last.toFixed(2)}</td>
-      <td class="n ${cls(pnl)}">${inr(pnl)} <span class="muted">${pct((last / p.avg_price - 1) * 100)}</span></td>` +
-      (full ? `<td class="n">${tgt ? tgt.toFixed(2) : '—'} <div class="muted">${esc(ex.kind)}${ex.tgt && ex.h52 ? ` · 52w ${ex.h52.toFixed(0)}` : ''}</div></td><td><div class="bar" title="${prog.toFixed(0)}%"><i style="width:${prog}%"></i></div><span class="muted">${gap != null ? gap.toFixed(1) + '% to go' : ''}</span></td><td>${esc(p.entry_date)}</td>`
+      const both = ex.tgt && ex.h52 ? ` · 52w ${ex.h52.toFixed(0)}` : '';
+      const toGo = gap != null ? gap.toFixed(1) + '% to go' : '';
+      return `<tr>
+        <td><b>${esc(p.symbol)}</b>${capBadge(p.cap_class)}</td>
+        <td class="n">${p.qty}</td>
+        <td class="n">${p.avg_price.toFixed(2)}</td>
+        <td class="n">${last.toFixed(2)}</td>
+        <td class="n ${cls(pnl)}">${inr(pnl)} <span class="muted">${pct((last / p.avg_price - 1) * 100)}</span></td>` +
+      (full ? `
+        <td class="n">${tgt ? tgt.toFixed(2) : '—'} <div class="muted">${esc(ex.kind)}${both}</div></td>
+        <td><div class="bar" title="${prog.toFixed(0)}%"><i style="width:${prog}%"></i></div><span class="muted">${toGo}</span></td>
+        <td>${esc(p.entry_date)}</td>`
             : `<td class="muted">${gap != null ? gap.toFixed(1) + '%' : '—'}</td>`) + '</tr>';
     }).join('') + '</table>';
 }
@@ -91,7 +101,7 @@ async function loadState() {
     `<span class="badge"><span class="dot ${mk.open ? 'g' : ''}"></span>Market ${mk.open ? 'open' : mk.tradingDay ? 'closed' : 'holiday/weekend'} · ${esc(mk.ist)} IST</span>`,
     `<span class="badge"><span class="dot ${S.kite.loggedIn ? 'g' : ''}"></span>Kite ${S.kite.loggedIn ? 'connected ' + esc(S.kite.user || '') : S.kite.apiKeyConfigured ? 'not logged in today' : 'API key not set'}</span>`,
     S.paused ? '<span class="badge"><span class="dot r"></span>PAUSED</span>' : '',
-    (() => { let b; try { b = m.buy_block && JSON.parse(m.buy_block); } catch {} return b ? `<span class="badge" title="${esc(b.why)} (as of ${esc(b.at.replace('T', ' '))}). Sells still run."><span class="dot y"></span>Buys stopped: ${b.kind === 'rejected' ? 'order refused' : 'no margin'}</span>` : ''; })(),
+    buyBlockBadge(m.buy_block),
     `<span class="badge">Data: ${esc(m.data_source || '—')} · ${esc(m.universe_size || '—')} stocks</span>`,
   ].join('');
   $('#btnPause').textContent = S.paused ? 'Resume' : 'Pause';
@@ -116,6 +126,15 @@ async function loadState() {
   $('#eqNote').textContent = m.last_cycle ? 'last scan ' + m.last_cycle.replace('T', ' ').slice(0, 16) : 'no scans yet';
 }
 
+// Yellow badge while buys are stopped (no money, or Kite refused an order). Hover shows why.
+function buyBlockBadge(raw) {
+  let b;
+  try { b = raw && JSON.parse(raw); } catch {}
+  if (!b) return '';
+  const why = `${esc(b.why)} (as of ${esc(b.at.replace('T', ' '))}). Sells still run.`;
+  return `<span class="badge" title="${why}"><span class="dot y"></span>Buys stopped: ${b.kind === 'rejected' ? 'order refused' : 'no margin'}</span>`;
+}
+
 async function loadOverview() {
   const [eq, ev] = await Promise.all([get('/api/equity'), get('/api/events')]);
   lineChart($('#eqChart'), eq.map(e => ({ x: e.ts, y: e.equity })), { baseline: S?.kpi.start });
@@ -125,7 +144,9 @@ async function loadOverview() {
 async function loadSignals() {
   const sg = await get('/api/signals');
   if (!sg.length) { $('#sigTable').innerHTML = '<div class="empty">No crossover signals yet.</div>'; return; }
-  $('#sigTable').innerHTML = `<table><tr><th>Seen</th><th>Symbol</th><th>Cross date</th><th class="n">Close</th><th class="n">SMA${S?.config.strategy.fast_sma ?? ''}</th><th class="n">SMA${S?.config.strategy.slow_sma ?? ''}</th><th class="n">52w high</th><th>Checks</th><th>Result</th></tr>` +
+  const st = S?.config.strategy;
+  $('#sigTable').innerHTML = `<table><tr><th>Seen</th><th>Symbol</th><th>Cross date</th><th class="n">Close</th>
+    <th class="n">SMA${st?.fast_sma ?? ''}</th><th class="n">SMA${st?.slow_sma ?? ''}</th><th class="n">52w high</th><th>Checks</th><th>Result</th></tr>` +
     sg.map((s, i) => {
       const ch = JSON.parse(s.checks || '[]'), passed = ch.filter(c => c.pass).length;
       const pc = s.action === 'BUY' ? 'b' : s.verified ? 'g' : 'r';
@@ -150,7 +171,9 @@ async function loadReports() {
   const r = await get('/api/reports');
   $('#repList').innerHTML = !r.length ? '<div class="empty">No reports yet. One is generated automatically after the last session of each week.</div>' :
     `<table><tr><th>Week</th><th>Dates</th><th>Mode</th><th class="n">Equity</th><th class="n">Week return</th></tr>` +
-    r.map(x => `<tr class="click" data-f="${esc(x.file)}"><td><b>${esc(x.week)}</b></td><td>${esc(x.from)} → ${esc(x.to)}</td><td>${esc(x.mode)}</td><td class="n">${inr(x.equity)}</td><td class="n ${cls(x.ret)}">${pct(x.ret)}</td></tr>`).join('') + '</table>';
+    r.map(x => `<tr class="click" data-f="${esc(x.file)}">
+      <td><b>${esc(x.week)}</b></td><td>${esc(x.from)} → ${esc(x.to)}</td><td>${esc(x.mode)}</td>
+      <td class="n">${inr(x.equity)}</td><td class="n ${cls(x.ret)}">${pct(x.ret)}</td></tr>`).join('') + '</table>';
   const show = f => { const fr = $('#repFrame'); fr.src = '/reports/' + f; fr.style.display = 'block'; };
   document.querySelectorAll('#repList tr.click').forEach(t => t.onclick = () => show(t.dataset.f));
   if (r.length) show(r[0].file);
@@ -169,12 +192,24 @@ async function loadBacktest() {
     ...(b.exits_by ? [tile('Exits', `${b.exits_by.target} / ${b.exits_by['52w_high']}`, 'profit target / 52w high')] : []),
   ].join('');
   const bp = b.params;
-  $('#btNote').textContent = `${b.symbols_tested} stocks · charges included` + (bp ? ` · SMA ${bp.fast_sma}/${bp.slow_sma}${bp.profit_target_pct ? ` · targets L/M/S ${['large', 'mid', 'small'].map(c => bp.profit_target_pct[c] ?? 'off').join('/')}%` : ''} · ${bp.max_positions} positions · run ${String(b.ran_at || '').replace('T', ' ')}` : '');
+  const targets = bp?.profit_target_pct ? ` · targets L/M/S ${['large', 'mid', 'small'].map(c => bp.profit_target_pct[c] ?? 'off').join('/')}%` : '';
+  const used = bp ? ` · SMA ${bp.fast_sma}/${bp.slow_sma}${targets} · ${bp.max_positions} positions · run ${String(b.ran_at || '').replace('T', ' ')}` : '';
+  $('#btNote').textContent = `${b.symbols_tested} stocks · charges included` + used;
   lineChart($('#btChart'), b.curve.map(c => ({ x: c.date, y: c.equity })), { baseline: b.starting_capital });
   $('#btTrades').innerHTML = `<table><tr><th>Symbol</th><th>Entry</th><th>Exit</th><th>Why</th><th class="n">Days</th><th class="n">P&amp;L</th></tr>` +
-    b.trades.slice().reverse().map(t => `<tr><td><b>${esc(t.symbol)}</b>${t.cap ? `<span class="capb">${CAPL[t.cap]}</span>` : ''}</td><td>${t.entry}</td><td>${t.exit}</td><td class="muted">${t.exit_reason === 'target' ? 'target' : t.exit_reason ? '52w high' : ''}</td><td class="n">${t.days}</td><td class="n ${cls(t.pnl)}">${inr(t.pnl)}</td></tr>`).join('') + '</table>';
+    b.trades.slice().reverse().map(t => `<tr>
+      <td><b>${esc(t.symbol)}</b>${capBadge(t.cap)}</td><td>${t.entry}</td><td>${t.exit}</td>
+      <td class="muted">${t.exit_reason === 'target' ? 'target' : t.exit_reason ? '52w high' : ''}</td>
+      <td class="n">${t.days}</td><td class="n ${cls(t.pnl)}">${inr(t.pnl)}</td></tr>`).join('') + '</table>';
   $('#btOpen').innerHTML = `<table><tr><th>Symbol</th><th>Entry</th><th class="n">Entry px</th><th class="n">Last</th><th class="n">Sells at</th><th class="n">Unrealized</th></tr>` +
-    b.open_positions.map(p => `<tr><td><b>${esc(p.symbol)}</b>${p.cap ? `<span class="capb">${CAPL[p.cap]}</span>` : ''}</td><td>${p.entry}</td><td class="n">${p.entry_px}</td><td class="n">${p.last}</td><td class="n">${p.target_px && p.target_px < p.target_52w ? p.target_px + ' <span class="muted">target</span>' : p.target_52w + ' <span class="muted">52w</span>'}</td><td class="n ${cls(p.unrealized)}">${inr(p.unrealized)}</td></tr>`).join('') + '</table>';
+    b.open_positions.map(p => {
+      const sellsAt = p.target_px && p.target_px < p.target_52w ? p.target_px + ' <span class="muted">target</span>'
+                                                                : p.target_52w + ' <span class="muted">52w</span>';
+      return `<tr>
+        <td><b>${esc(p.symbol)}</b>${capBadge(p.cap)}</td><td>${p.entry}</td>
+        <td class="n">${p.entry_px}</td><td class="n">${p.last}</td><td class="n">${sellsAt}</td>
+        <td class="n ${cls(p.unrealized)}">${inr(p.unrealized)}</td></tr>`;
+    }).join('') + '</table>';
 }
 
 function loadSetup() {
@@ -230,7 +265,11 @@ $('#btnExit').onclick = async () => {
   const live = p.mode === 'live', val = p.sell.reduce((s, r) => s + r.qty * r.last_price, 0), pnl = p.sell.reduce((s, r) => s + r.qty * (r.last_price - r.avg_price), 0);
   const skip = p.skip.map(s => `<div class="msg w"><b>${esc(s.symbol)}</b> will not be sold: ${esc(s.why)}.</div>`).join('');
   box.innerHTML = (p.sell.length ? `<div class="scroll"><table><tr><th>Bought today</th><th class="n">Qty</th><th class="n">Avg</th><th class="n">Last scan price</th><th class="n">P&amp;L</th></tr>`
-    + p.sell.map(r => { const g = (r.last_price - r.avg_price) * r.qty; return `<tr><td><b>${esc(r.symbol)}</b></td><td class="n">${r.qty}</td><td class="n">${r.avg_price.toFixed(2)}</td><td class="n">${r.last_price.toFixed(2)}</td><td class="n ${cls(g)}">${inr(g)}</td></tr>`; }).join('')
+    + p.sell.map(r => {
+      const g = (r.last_price - r.avg_price) * r.qty;
+      return `<tr><td><b>${esc(r.symbol)}</b></td><td class="n">${r.qty}</td><td class="n">${r.avg_price.toFixed(2)}</td>
+        <td class="n">${r.last_price.toFixed(2)}</td><td class="n ${cls(g)}">${inr(g)}</td></tr>`;
+    }).join('')
     + `<tr><td colspan="3"><b>About ${inr(val)}</b></td><td></td><td class="n ${cls(pnl)}"><b>${inr(pnl)}</b></td></tr></table></div>` : '')
     + skip + p.blockers.map(b => `<div class="msg e">${esc(b)}</div>`).join('')
     + (p.allowed ? `<ul><li>${live ? '<b>Real sell orders go to Kite.</b> This cannot be undone.' : 'Paper mode: no real orders.'}</li>
@@ -246,7 +285,11 @@ $('#btnExit').onclick = async () => {
     try { r = await postJson('/api/exit-today', { confirm_text: 'EXIT' }); }
     catch { r = { errors: ['The dashboard stopped answering. The exit may still be running: check the Orders tab and Kite.'] }; }
     box.innerHTML = `<div class="msg ${r.ok ? 'ok' : 'e'}">${esc(r.message || (r.errors || ['Exit failed']).join(' '))}</div>`
-      + (r.rows?.length ? `<table><tr><th>Stock</th><th class="n">Sold</th><th class="n">Value</th><th>Note</th></tr>` + r.rows.map(o => `<tr><td><b>${esc(o.symbol)}</b></td><td class="n ${o.sold >= o.qty ? 'up' : 'down'}">${o.sold} / ${o.qty}</td><td class="n">${o.value ? inr(o.value) : '—'}</td><td>${esc(o.why)}</td></tr>`).join('') + '</table>' : '') + closeRow;
+      + (r.rows?.length ? `<table><tr><th>Stock</th><th class="n">Sold</th><th class="n">Value</th><th>Note</th></tr>`
+        + r.rows.map(o => `<tr><td><b>${esc(o.symbol)}</b></td>
+            <td class="n ${o.sold >= o.qty ? 'up' : 'down'}">${o.sold} / ${o.qty}</td>
+            <td class="n">${o.value ? inr(o.value) : '—'}</td><td>${esc(o.why)}</td></tr>`).join('') + '</table>' : '')
+      + closeRow;
     wireClose(); await loadState(); load(cur());
   };
 };
@@ -320,7 +363,9 @@ async function openSymbol(sym) {
   if (d.signal_at_entry) pills.push(pillFor(d.signal_at_entry.action));
   $('#tvPills').innerHTML = pills.join(' ');
   const gap = last.h52 ? ((last.h52 / last.c - 1) * 100).toFixed(1) : '—';
-  $('#tvSub').innerHTML = `Close ${last.c.toFixed(2)} · SMA${d.fast} ${last.f?.toFixed(2)} · SMA${d.slow} ${last.s?.toFixed(2)} · 52w high ${last.h52?.toFixed(2)} (${gap}% above close)` + (d.target ? ` · <b>profit target ${d.target.price.toFixed(2)}</b> (+${d.target.pct}% on buy)` : '') +
+  $('#tvSub').innerHTML = `Close ${last.c.toFixed(2)} · SMA${d.fast} ${last.f?.toFixed(2)} · SMA${d.slow} ${last.s?.toFixed(2)}`
+    + ` · 52w high ${last.h52?.toFixed(2)} (${gap}% above close)`
+    + (d.target ? ` · <b>profit target ${d.target.price.toFixed(2)}</b> (+${d.target.pct}% on buy)` : '') +
     (d.last_bullish_cross ? ` · last bullish cross <b>${d.last_bullish_cross}</b>` : '') + ` · data: ${esc(d.source)}`;
   $('#tvLegend').innerHTML = `<span><i style="background:var(--series-1)"></i>Close</span><span><i style="background:var(--series-2)"></i>SMA ${d.fast}</span>` +
     `<span><i style="background:var(--series-3)"></i>SMA ${d.slow}</span><span><i class="dash"></i>52-week high (sell level)</span>` +
@@ -334,7 +379,9 @@ async function openSymbol(sym) {
   $('#tvChecksNow').innerHTML = checksList(d.checks_now.checks);
   $('#tvTrades').innerHTML = !d.trades.length ? '<div class="empty">The algo has not traded this stock.</div>' :
     `<table><tr><th>Time</th><th>Mode</th><th>Side</th><th class="n">Qty</th><th class="n">Price</th><th class="n">P&amp;L</th><th>Reason</th></tr>` +
-    d.trades.map(t => `<tr><td>${esc(t.ts.slice(0, 16).replace('T', ' '))}</td><td>${esc(t.mode)}</td><td>${pillFor(t.side === 'BUY' ? 'BUY' : 'SELL')}</td><td class="n">${t.qty}</td><td class="n">${t.fill_price.toFixed(2)}</td><td class="n ${cls(t.pnl)}">${t.pnl == null ? '' : inr(t.pnl)}</td><td class="muted">${esc(t.reason)}</td></tr>`).join('') + '</table>';
+    d.trades.map(t => `<tr><td>${esc(t.ts.slice(0, 16).replace('T', ' '))}</td><td>${esc(t.mode)}</td>
+      <td>${pillFor(t.side === 'BUY' ? 'BUY' : 'SELL')}</td><td class="n">${t.qty}</td><td class="n">${t.fill_price.toFixed(2)}</td>
+      <td class="n ${cls(t.pnl)}">${t.pnl == null ? '' : inr(t.pnl)}</td><td class="muted">${esc(t.reason)}</td></tr>`).join('') + '</table>';
 }
 
 function tvChart(el, d) {
@@ -353,7 +400,10 @@ function tvChart(el, d) {
   const trades = d.trades.map(t => {
     const i = idx[t.ts.slice(0, 10)] ?? C.length - 1, x = X(i), y = Y(t.fill_price), up = t.side === 'BUY';
     const pts = up ? `${x},${y + 4} ${x - 7},${y + 15} ${x + 7},${y + 15}` : `${x},${y - 4} ${x - 7},${y - 15} ${x + 7},${y - 15}`;
-    return `<polygon points="${pts}" fill="var(--text-primary)" stroke="var(--surface-1)" stroke-width="1.5"/><text x="${x > W - 80 ? x + 8 : x}" y="${up ? y + 27 : y - 19}" text-anchor="${x > W - 80 ? 'end' : 'middle'}" style="fill:var(--text-primary);font-weight:600">${up ? 'BUY' : 'SELL'} ${t.fill_price.toFixed(0)}</text>`;
+    const nearRight = x > W - 80;  // keep the label inside the chart
+    return `<polygon points="${pts}" fill="var(--text-primary)" stroke="var(--surface-1)" stroke-width="1.5"/>`
+      + `<text x="${nearRight ? x + 8 : x}" y="${up ? y + 27 : y - 19}" text-anchor="${nearRight ? 'end' : 'middle'}"`
+      + ` style="fill:var(--text-primary);font-weight:600">${up ? 'BUY' : 'SELL'} ${t.fill_price.toFixed(0)}</text>`;
   }).join('');
   const lastI = C.length - 1, l = C[lastI];
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(d.symbol)} price with SMA ${d.fast} and SMA ${d.slow}"><g class="grid">${grid}</g>
@@ -443,7 +493,9 @@ async function loadReset() {
   $('#resetLock').textContent = r.flag ? '' : '🔒 locked by feature flag';
   $('#resetCard').classList.toggle('locked', !r.flag);
   const c = r.counts, n = c.positions + c.orders + c.signals + c.equity + c.events;
-  box.innerHTML = `<div>Will archive: <b>${c.orders}</b> orders · <b>${c.positions}</b> open positions · <b>${c.signals}</b> signals · <b>${c.equity}</b> equity points · <b>${c.events}</b> log lines${r.reports ? ` · <b>${r.reports}</b> weekly reports` : ''}. Cash goes from ${inr(r.cash)} to ${inr(r.starting_capital)}.</div>`
+  const reports = r.reports ? ` · <b>${r.reports}</b> weekly reports` : '';
+  box.innerHTML = `<div>Will archive: <b>${c.orders}</b> orders · <b>${c.positions}</b> open positions · <b>${c.signals}</b> signals`
+    + ` · <b>${c.equity}</b> equity points · <b>${c.events}</b> log lines${reports}. Cash goes from ${inr(r.cash)} to ${inr(r.starting_capital)}.</div>`
     + (r.mode === 'live' ? '<div class="msg w">LIVE mode: this only resets the algo\'s own records. Shares in your Kite account are not sold or touched.</div>' : '')
     + r.blockers.map(b => `<div class="msg e">${esc(b)}</div>`).join('')
     + `<div class="reset-row"><label>Type <b>RESET</b> <input id="resetTxt" autocomplete="off" ${r.allowed ? '' : 'disabled'} aria-label="Type RESET to confirm"></label>
