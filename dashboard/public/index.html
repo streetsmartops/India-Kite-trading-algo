@@ -58,8 +58,19 @@
     </div>
   </section>
   <section id="positions" class="tab">
-    <div class="subtabs" id="posTabs" role="tablist"><button type="button" data-sub="posOpen" class="on">Open positions</button><button type="button" data-sub="posExit" class="bad-tab">Exit all trades except Protected · kill switch</button></div>
+    <div class="subtabs" id="posTabs" role="tablist"><button type="button" data-sub="posOpen" class="on">Open positions</button><button type="button" data-sub="posProt">Protected stocks</button><button type="button" data-sub="posExit" class="bad-tab">Exit all trades except Protected · kill switch</button></div>
     <div id="posOpen" class="sub on"><div class="card"><div class="card-h"><h2>Open positions</h2><span class="muted">Each sells automatically at its 52-week high or its size-class profit target, whichever comes first</span></div><div id="posFull"></div></div></div>
+    <div id="posProt" class="sub">
+      <div class="prot-head"><span class="muted" id="protStatus">Open this tab to read your protected stocks from Kite.</span><button type="button" id="protRefresh">Refresh</button></div>
+      <div class="prot-grid">
+        <div class="card"><div class="card-h"><div><h2>Protected stocks</h2><div class="muted">Bought by you in Kite and never bought or sold by the algo. Set <b>Held since</b> once per stock to count the days held (Kite doesn't report it).</div></div></div><div id="protTable"></div></div>
+        <aside class="prot-side">
+          <div class="tiles" id="protTiles"></div>
+          <div class="card"><div class="card-h"><h2>Value</h2><span class="muted">one point per day the tab reads Kite</span></div><div id="protChart" class="chart"></div></div>
+          <div class="card"><div class="card-h"><h2>Allocation</h2><span class="muted">share of protected value</span></div><div id="protAlloc"></div></div>
+        </aside>
+      </div>
+    </div>
     <div id="posExit" class="sub"><div class="card danger"><div class="card-h"><div><h2>Exit all trades except Protected (kill switch)</h2>
       <div class="muted">Pause trading, then sell <b>every</b> position the algo holds, whenever it was bought. Protected holdings and shares you bought yourself are never sold. The red <b>Exit all trades except Protected</b> button at the top does the same.</div></div>
       <button type="button" id="exitAllRefresh">Refresh</button></div>
