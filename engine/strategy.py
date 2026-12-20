@@ -117,7 +117,13 @@ def should_exit(position, ltp, h52, cfg):
         cap = position.get("cap_class") or "small"
         pct = profit_target_pct(cfg, cap)
         return f"TARGET {cap.upper()}CAP +{pct:g}%: {ltp:.2f} >= {tp:.2f} (bought {position['avg_price']:.2f})"
-    sl = cfg["execution"].get("stop_loss_pct")
+    sl = stop_loss_pct(cfg)
     if sl and ltp <= position["avg_price"] * (1 - sl / 100):
-        return f"STOP_LOSS {sl}%: {ltp:.2f}"
+        return f"STOP_LOSS {sl:g}%: {ltp:.2f}"
     return None
+
+
+def stop_loss_pct(cfg):
+    """% fall from the buy price that sells (None = no stop-loss, the default)."""
+    v = cfg.get("execution", {}).get("stop_loss_pct")
+    return float(v) if v not in (None, "", 0) else None

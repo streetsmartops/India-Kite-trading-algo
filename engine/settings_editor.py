@@ -55,6 +55,7 @@ FIELDS = {
     "target_large": (("exit", "profit_target_pct", "large"), "Large-cap profit target %"),
     "target_mid": (("exit", "profit_target_pct", "mid"), "Mid-cap profit target %"),
     "target_small": (("exit", "profit_target_pct", "small"), "Small-cap profit target %"),
+    "stop_loss_pct": (("execution", "stop_loss_pct"), "Stop-loss %"),
     **{f: (("features", f), "Feature flag: " + label) for f, (label, _) in FLAGS.items()},
 }
 
@@ -63,6 +64,8 @@ def _get(cfg, path):
     from .strategy import DEFAULT_TARGETS
     if path[0] == "exit":  # not in older settings files: show the built-in defaults
         return cfg.get("exit", {}).get("profit_target_pct", DEFAULT_TARGETS).get(path[2])
+    if path == ("execution", "stop_loss_pct"):  # missing in older files = no stop-loss
+        return cfg.get("execution", {}).get("stop_loss_pct")
     if path[0] == "features":  # flags missing from older files = on (editing allowed, as before)
         return bool(cfg.get("features", {}).get(path[1], FLAG_DEFAULTS.get(path[1], True)))
     for k in path:
@@ -154,6 +157,10 @@ def _clean(new):
             out[k] = None  # blank = this target off (52-week high only)
         else:
             num(k, 0.5, 100, integer=False)
+    if new.get("stop_loss_pct") in (None, "", 0):
+        out["stop_loss_pct"] = None  # no stop-loss (the default)
+    else:
+        num("stop_loss_pct", 0.5, 90, integer=False)
 
     prot = new.get("protected_symbols", [])
     if isinstance(prot, str):
@@ -192,6 +199,10 @@ def check(new):
     (must be ticked, and in live mode CONFIRM typed) and the list of changes."""
     cur = current()
     old = cur["values"]
+    # A request without the stop-loss field (a dashboard page opened before this version, or a script)
+    # keeps the saved stop-loss instead of switching it off.
+    if "stop_loss_pct" not in new:
+        new = {**new, "stop_loss_pct": old.get("stop_loss_pct")}
     vals, errs = _clean(new)
     if errs:
         return {"ok": False, "errors": errs, "warnings": [], "confirm": [], "changes": [], "values": vals}
@@ -203,6 +214,9 @@ def check(new):
     warns += cap_warns + _effect_warnings(vals, old, cur["account"])
     prot_warns, confirms = _protection_changes(vals, old, cur["account"])
     warns += prot_warns
+    if cur["mode"] == "live" and vals.get("stop_loss_pct") is not None and vals.get("stop_loss_pct") != old.get("stop_loss_pct"):
+        confirms.append(f"You are in LIVE mode: from the next scan, any position {vals['stop_loss_pct']:g}% or more below "
+                        "its buy price gets a real sell order.")
     if cur["mode"] == "live" and _more_money_at_risk(vals, old):
         confirms.append("You are in LIVE mode and this change lets the algo put more real money at risk.")
     return {"ok": not errs, "errors": errs, "warnings": warns, "confirm": confirms,
@@ -279,6 +293,15 @@ def _effect_warnings(vals, old, acct):
                      "when bought). A position already above its new target is sold at that scan.")
         if any(vals.get(k) is None for k in targets):
             warns.append("A blank target switches it off: those stocks sell only at the 52-week high.")
+    if vals.get("stop_loss_pct") != old.get("stop_loss_pct"):
+        if vals.get("stop_loss_pct") is None:
+            warns.append("No stop-loss: open positions are sold only at their profit target or 52-week high, "
+                         "however far they fall.")
+        else:
+            warns.append(f"The stop-loss applies at the next scan to ALL open positions the algo bought: any already "
+                         f"{vals['stop_loss_pct']:g}% or more below its buy price is sold at that scan. Protected "
+                         "holdings are never sold. Try the level on the Test run tab first: in past test runs, tight "
+                         "stop-losses lost money.")
     if vals["indices"] != old["indices"]:
         warns.append("The stock list is rebuilt at the next scan (needs internet). Stocks the algo already holds "
                      "keep their 52-week-high sell rule even if their index is removed.")

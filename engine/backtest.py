@@ -18,7 +18,7 @@ import pandas as pd
 
 from .broker import delivery_charges
 from .config import DATA
-from .strategy import evaluate_entry, profit_target_pct
+from .strategy import evaluate_entry, profit_target_pct, stop_loss_pct
 from .universe import cap_classes
 
 BUY_COST = 1.002  # slippage + buy charges, per rupee, when sizing an order
@@ -32,6 +32,8 @@ def run(cfg, hist, start_capital=None, same_day_exit=False):
     book = {"cash": capital, "pos": {}, "trades": [], "exits_by": {"52w_high": 0, "target": 0}}
     if same_day_exit:
         book["exits_by"]["same_day"] = 0
+    if stop_loss_pct(cfg):
+        book["exits_by"]["stop_loss"] = 0
     caps = cap_classes()
     curve = []
     for i, day in enumerate(dates):
@@ -70,6 +72,12 @@ def _sell_at_exits(cfg, hist, book, day):
         levels = {"52w_high": df["high"].iloc[max(0, j - lookback):j].max()}
         if p["target"] is not None:
             levels["target"] = p["target"]
+        sl = stop_loss_pct(cfg)
+        if sl and row["low"] <= p["px"] * (1 - sl / 100):
+            # When a day touches both the stop and a target we can't tell which came first, so assume the
+            # stop (the cautious choice). A gap down below the stop is filled at the open.
+            _sell(book, sym, day, min(row["open"], p["px"] * (1 - sl / 100)), "stop_loss")
+            continue
         hit = {k: v for k, v in levels.items() if row["high"] >= v}
         if hit:
             why = min(hit, key=hit.get)                   # the lower level is reached first on the way up
@@ -155,6 +163,7 @@ def _summary(cfg, hist, book, curve, capital):
                        "per_position_pct": cfg["per_position_pct"], "max_order_value": cfg["execution"]["max_order_value"],
                        "indices": cfg["universe"]["indices"],
                        "profit_target_pct": {c: profit_target_pct(cfg, c) for c in ("large", "mid", "small")},
+                       "stop_loss_pct": stop_loss_pct(cfg),
                        "protected_excluded": len(cfg.get("protected_symbols", []))},
             "ran_at": pd.Timestamp.now().isoformat(timespec="minutes"),
             "trades": trades, "open_positions": still_open, "curve": curve}
