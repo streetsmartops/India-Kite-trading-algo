@@ -189,17 +189,19 @@ async function loadBacktest() {
     tile('Closed trades', b.closed_trades, `win rate ${b.win_rate_pct ?? '—'}%`),
     tile('Avg hold', (b.avg_hold_days ?? '—') + ' days', 'entry → exit'),
     tile('Still open', b.open_positions.length, 'no exit reached yet'),
-    ...(b.exits_by ? [tile('Exits', `${b.exits_by.target} / ${b.exits_by['52w_high']}`, 'profit target / 52w high')] : []),
+    ...(b.exits_by ? [tile('Exits', [b.exits_by.target, b.exits_by['52w_high'], b.exits_by.stop_loss].filter(x => x != null).join(' / '),
+      'profit target / 52w high' + (b.exits_by.stop_loss != null ? ' / stop-loss' : ''))] : []),
   ].join('');
   const bp = b.params;
-  const targets = bp?.profit_target_pct ? ` · targets L/M/S ${['large', 'mid', 'small'].map(c => bp.profit_target_pct[c] ?? 'off').join('/')}%` : '';
+  const targets = (bp?.profit_target_pct ? ` · targets L/M/S ${['large', 'mid', 'small'].map(c => bp.profit_target_pct[c] ?? 'off').join('/')}%` : '')
+    + (bp?.stop_loss_pct ? ` · stop-loss −${bp.stop_loss_pct}%` : '');
   const used = bp ? ` · SMA ${bp.fast_sma}/${bp.slow_sma}${targets} · ${bp.max_positions} positions · run ${String(b.ran_at || '').replace('T', ' ')}` : '';
   $('#btNote').textContent = `${b.symbols_tested} stocks · charges included` + used;
   lineChart($('#btChart'), b.curve.map(c => ({ x: c.date, y: c.equity })), { baseline: b.starting_capital });
   $('#btTrades').innerHTML = `<table><tr><th>Symbol</th><th>Entry</th><th>Exit</th><th>Why</th><th class="n">Days</th><th class="n">P&amp;L</th></tr>` +
     b.trades.slice().reverse().map(t => `<tr>
       <td><b>${esc(t.symbol)}</b>${capBadge(t.cap)}</td><td>${t.entry}</td><td>${t.exit}</td>
-      <td class="muted">${t.exit_reason === 'target' ? 'target' : t.exit_reason ? '52w high' : ''}</td>
+      <td class="muted">${{ target: 'target', stop_loss: 'stop-loss', same_day: 'same day' }[t.exit_reason] || (t.exit_reason ? '52w high' : '')}</td>
       <td class="n">${t.days}</td><td class="n ${cls(t.pnl)}">${inr(t.pnl)}</td></tr>`).join('') + '</table>';
   $('#btOpen').innerHTML = `<table><tr><th>Symbol</th><th>Entry</th><th class="n">Entry px</th><th class="n">Last</th><th class="n">Sells at</th><th class="n">Unrealized</th></tr>` +
     b.open_positions.map(p => {
@@ -218,7 +220,7 @@ function loadSetup() {
   <h3>How the algo trades</h3>
   <ul><li><b>Universe:</b> ${esc(S?.meta.universe_size || '')} stocks — NSE lists: ${esc((c.universe?.indices || []).join(', '))}, minus protected holdings.</li>
   <li><b>Buy:</b> SMA ${c.strategy?.fast_sma} crosses above SMA ${c.strategy?.slow_sma} on a <i>completed</i> daily candle, and passes every verification check (fresh data, recomputed SMAs agree, spread ≥ ${c.verification?.min_sma_spread_pct}%, close and live price above SMA${c.strategy?.slow_sma}, liquidity ≥ ₹${c.verification?.min_avg_turnover_cr} Cr/day, price ≤ ${c.verification?.max_pct_of_52w_high}% of 52w high).</li>
-  <li><b>Sell:</b> live price reaches the stock's 52-week high <b>or</b> its profit target: large cap +${c.exit?.profit_target_pct?.large ?? 4.98}%, mid cap +${c.exit?.profit_target_pct?.mid ?? 9.98}%, small cap +${c.exit?.profit_target_pct?.small ?? 19.98}% above the buy price (large = Nifty 100, mid = Midcap 150, small = Smallcap 250 and others; fixed at purchase).</li>
+  <li><b>Sell:</b> live price reaches the stock's 52-week high <b>or</b> its profit target: large cap +${c.exit?.profit_target_pct?.large ?? 4.98}%, mid cap +${c.exit?.profit_target_pct?.mid ?? 9.98}%, small cap +${c.exit?.profit_target_pct?.small ?? 19.98}% above the buy price (large = Nifty 100, mid = Midcap 150, small = Smallcap 250 and others; fixed at purchase).${c.execution?.stop_loss_pct ? ` Also when it falls ${c.execution.stop_loss_pct}% below the buy price (stop-loss).` : ' No stop-loss.'}</li>
   <li><b>Protected CORE holdings (never bought, never sold):</b> ${esc((c.protected_symbols || []).join(', ') || 'none')}</li>
   <li><b>Sizing:</b> up to ${c.max_positions} positions, ${c.per_position_pct}% of equity each (max ₹${c.execution?.max_order_value}), CNC delivery, limit orders ±${c.execution?.limit_buffer_pct}% around last price.</li>
   <li><b>Schedule:</b> weekdays 09:15–15:30 IST, scans every ${c.execution?.scan_interval_minutes} min; entries ${esc((c.execution?.entry_window_ist || []).join('–'))}. Holidays from <code>data/holidays.json</code>.</li></ul>
@@ -439,6 +441,10 @@ async function loadSettings() {
   SET.data = d; SET.tags = d.values.protected_symbols.slice(); SET.dirty = false;
   const f = $('#setForm');
   NUMS.forEach(k => { f.elements[k].value = d.values[k] ?? ''; f.elements[k].classList.remove('bad'); });
+  // Stop-loss: the "No stop-loss" tick-box switches it off (saved as null) and greys out the number
+  f.elements.stop_loss_pct.value = d.values.stop_loss_pct ?? '';
+  $('#setNoStop').checked = d.values.stop_loss_pct == null;
+  f.elements.stop_loss_pct.disabled = d.values.stop_loss_pct == null;
   $('#idxBox').innerHTML = Object.entries(d.index_options).map(([k, label]) => {
     const base = k === d.base_index, n = (d.index_symbols[k] || []).length;
     return `<label class="flag"><span><span class="t">${esc(label)}</span><div class="d">${n ? n + ' stocks' : 'list not downloaded yet'}${base ? ' · default, always on' : k === 'NIFTY100' ? ' · = Nifty 50 + Next 50' : ''}</div></span>
@@ -541,10 +547,17 @@ $('#setForm').addEventListener('input', e => {
   if (e.target.id !== 'tagIn') markDirty(); if (e.target.name === 'idx') uniCount();
 });
 $('#setReset').onclick = () => loadSettings();
+$('#setNoStop').addEventListener('change', () => {
+  const sl = $('#setForm').elements.stop_loss_pct;
+  sl.disabled = $('#setNoStop').checked;
+  if (!sl.disabled && sl.value === '') sl.focus();
+});
 
 function formValues() {
   const f = $('#setForm'), v = { ...SET.data.values, protected_symbols: SET.tags.slice() };
   NUMS.forEach(k => v[k] = f.elements[k].value === '' ? null : Number(f.elements[k].value));
+  const sl = f.elements.stop_loss_pct;
+  v.stop_loss_pct = $('#setNoStop').checked || sl.value === '' ? null : Number(sl.value);
   v.indices = [...f.querySelectorAll('input[name=idx]')].filter(x => x.checked).map(x => x.value);
   return v;
 }

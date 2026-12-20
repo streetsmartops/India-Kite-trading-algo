@@ -119,7 +119,7 @@ The engine starts by itself at 09:10 on weekdays. Open the dashboard whenever yo
 | **Orders** | Every paper/live order with fill, charges, P&L and reason |
 | **Weekly reports** | All weekly reports, plus a button to generate the current week's now |
 | **Test run** | Backtest equity curve, closed trades and open positions, the settings it used, and a **Re-run test run** button |
-| **Settings** | Change protected holdings, capital, limits, SMA lengths and index lists without editing files, lock them with feature flags, and **reset the app** to start fresh ([section 5.0](#50-change-settings-from-the-dashboard-easiest)) |
+| **Settings** | Change protected holdings, capital, limits, SMA lengths, sell targets, the optional stop-loss (with a **No stop-loss** tick-box) and index lists without editing files, lock them with feature flags, and **reset the app** to start fresh ([section 5.0](#50-change-settings-from-the-dashboard-easiest)) |
 | **Setup & help** | The active rules and the go-live steps |
 
 Buttons:
@@ -343,7 +343,7 @@ If you already own shares that the algo must **never buy or sell**, list them in
 | `execution.max_orders_per_day` | `10` | Safety cap. Buys count every order sent, rejected ones included; sells count accepted orders only |
 | `execution.max_order_value` | `15000` | Safety cap per order, in ₹ |
 | `execution.margin_reserve` | `0` | Rupees always left untouched. When the free money minus this reserve can't buy one share, the algo **stops buying** (see the margin check below). Optional: if it's missing, 0 is used |
-| `execution.stop_loss_pct` | `null` | `null` = off (the original rules). e.g. `15` sells after a 15% fall from entry |
+| `execution.stop_loss_pct` | `null` | `null` = no stop-loss (the original rules). e.g. `15` sells after a 15% fall from the buy price. Easiest on the Settings tab: **Stop-loss %**, or tick **No stop-loss**. The Test run applies it too |
 | `universe.indices` | `["NIFTY50"]` | NSE lists to scan. Options: `NIFTY50`, `NIFTYNEXT50`, `NIFTY100`, `NIFTY_MIDCAP150`, `NIFTY_SMALLCAP250`, `NIFTY_MICROCAP250`. Empty = Nifty 50 |
 | `universe.refresh_days` | `7` | How often the stock lists are re-downloaded |
 

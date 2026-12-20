@@ -18,6 +18,24 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.14.0] - 2026-12-20
+### Added
+- **Stop-loss on the Settings tab.** A **Stop-loss %** field (0.5–90) with a **No stop-loss** tick-box, ticked (off) by default.
+  - The review explains the effect: at the next scan, any position the algo bought that is already that far below its buy price is sold. Protected holdings are never sold.
+  - Turning it on or changing it in live mode needs a typed CONFIRM; switching it off doesn't.
+  - Setup & help states the stop-loss in use, or "No stop-loss".
+- 13 tests (31 in all).
+
+### Fixed
+- **The Test run ignored the stop-loss.** `execution.stop_loss_pct` was applied by the live scan but never by the test run. Now:
+  - a day that touches both the stop and a target counts as stopped out (the cautious choice)
+  - a gap down is filled at the open
+  - the Exits tile, the trade list and the run's settings line show stop-loss exits
+- A settings request without the stop-loss field, such as a dashboard page opened before this version, keeps the saved stop-loss instead of switching it off.
+
+### Unchanged
+- With the stop-loss off (the default): the same scans in 17 situations, test runs in 4 setups and settings checks on 112 changes as v1.13.1. The live stop-loss rule itself is unchanged.
+
 ## [1.13.1] - 2026-12-18
 ### Changed
 - **Readability pass, no change in behaviour.** The 142-line scan in `runner.py` is now eight named steps: pick the broker, check sells, find signals, decide whether to buy, check money, place buys. The backtest, the Kite health check and the settings checker are split the same way. The dashboard's longest lines are broken up.

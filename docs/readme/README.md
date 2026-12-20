@@ -168,7 +168,7 @@ The algo sells a position at the first of these that happens:
 - **The size is fixed when the stock is bought** and stored with the position, so a later index change doesn't move the target. Positions bought before v1.7 got their size at the first scan after the update.
 - **"Buy price"** is the average fill price, the same number as *Avg* on the Positions tab. Example: a mid-cap stock bought at ₹1,000 sells at ₹1,099.80, or earlier if it reaches its 52-week high first.
 - The targets can be changed (or switched off with a blank) on the dashboard's **Settings** tab, or in `settings.json` → `exit.profit_target_pct`.
-- An optional stop-loss (`execution.stop_loss_pct`) is still off by default.
+- **Optional stop-loss**, off by default: also sell when the price falls a set % below the buy price. Set it on the dashboard's **Settings** tab (**Stop-loss %**), or tick **No stop-loss** to switch it off. Protected holdings are never sold. The Test run applies it too (from v1.14.0), so try a level there first: in test runs of these rules, tight stop-losses lost heavily, because normal daily swings sell most trades before their trend starts.
 
 ## Test-run results
 
@@ -218,7 +218,7 @@ The **Exit today's trades** button is for emergencies. This replay shows what us
 
 ## Known limitations
 
-- **No stop-loss in the stated rules.** An optional `execution.stop_loss_pct` exists, off (`null`) by default.
+- **No stop-loss by default.** An optional stop-loss can be set on the Settings tab (`execution.stop_loss_pct`).
 - **Kite doesn't host retail algos.** The engine runs on your Mac, so the Mac must be on, awake and online during market hours.
 - **The Kite login expires daily (~6 AM IST).** Live mode needs one dashboard login each trading morning.
 - **Selling from demat without TPIN needs DDPI** to be active on your account.
