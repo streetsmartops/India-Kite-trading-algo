@@ -12,7 +12,7 @@
   <div class="actions">
     <button id="btnScan" class="primary">Run scan now</button>
     <button id="btnPause">Pause</button>
-    <button id="btnExit" class="danger" hidden>Exit all trades</button>
+    <button id="btnExit" class="danger" hidden>Exit all trades except Protected</button>
     <a id="btnLogin" class="btn" href="/api/kite/login">Log in to Kite</a>
     <button id="btnCheck">Test Kite</button>
   </div>
@@ -58,10 +58,10 @@
     </div>
   </section>
   <section id="positions" class="tab">
-    <div class="subtabs" id="posTabs" role="tablist"><button type="button" data-sub="posOpen" class="on">Open positions</button><button type="button" data-sub="posExit" class="bad-tab">Exit all trades · kill switch</button></div>
+    <div class="subtabs" id="posTabs" role="tablist"><button type="button" data-sub="posOpen" class="on">Open positions</button><button type="button" data-sub="posExit" class="bad-tab">Exit all trades except Protected · kill switch</button></div>
     <div id="posOpen" class="sub on"><div class="card"><div class="card-h"><h2>Open positions</h2><span class="muted">Each sells automatically at its 52-week high or its size-class profit target, whichever comes first</span></div><div id="posFull"></div></div></div>
-    <div id="posExit" class="sub"><div class="card danger"><div class="card-h"><div><h2>Exit all trades (kill switch)</h2>
-      <div class="muted">Pause trading, then sell <b>every</b> position the algo holds, whenever it was bought. Protected holdings and shares you bought yourself are never sold. The red <b>Exit all trades</b> button at the top does the same.</div></div>
+    <div id="posExit" class="sub"><div class="card danger"><div class="card-h"><div><h2>Exit all trades except Protected (kill switch)</h2>
+      <div class="muted">Pause trading, then sell <b>every</b> position the algo holds, whenever it was bought. Protected holdings and shares you bought yourself are never sold. The red <b>Exit all trades except Protected</b> button at the top does the same.</div></div>
       <button type="button" id="exitAllRefresh">Refresh</button></div>
       <div id="exitAllBody"><div class="empty">Open this tab to see what would be sold.</div></div></div></div>
   </section>
@@ -128,7 +128,7 @@
     <div class="card prose" id="setupBody"></div>
   </section>
 </main>
-<dialog id="exitDlg" class="dlg" aria-labelledby="exitTitle"><h2 id="exitTitle">Exit all trades (kill switch)</h2><div id="exitBody"></div></dialog>
+<dialog id="exitDlg" class="dlg" aria-labelledby="exitTitle"><h2 id="exitTitle">Exit all trades except Protected (kill switch)</h2><div id="exitBody"></div></dialog>
 <div id="toast" class="toast"></div>
 <div id="tip" class="tip"></div>
 <script src="app.js"></script>

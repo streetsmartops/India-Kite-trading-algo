@@ -125,18 +125,18 @@ The engine starts by itself at 09:10 on weekdays. Open the dashboard whenever yo
 Buttons:
 - **Run scan now** runs one cycle. In paper mode it ignores the entry time window; in live mode it respects it.
 - **Pause / Resume** is the kill switch for **new orders**. Positions are kept and prices are still tracked. It's the same as `PY pause` / `PY resume`, which create or delete `data/PAUSED`.
-- **Exit all trades** (top button, or Positions → Exit all trades) pauses trading **and sells every position the algo holds**, except protected stocks. See below.
+- **Exit all trades except Protected** (top button, or Positions → Exit all trades except Protected) pauses trading **and sells every position the algo holds**, except protected stocks. See below.
 
-### Exit all trades (kill switch that sells)
+### Exit all trades except Protected (kill switch that sells)
 
 Two buttons do the same thing: pause trading, then sell **every position the algo holds, whenever it was bought, except protected stocks**. Use either any time from 09:15 to 15:30 IST on a trading day.
 
 | Button | Where | How you confirm |
 |---|---|---|
-| **Exit all trades (N)** (red) | Top of every page. N is how many positions the algo holds | Click it to see the list, then click **Sell N stocks now** |
-| **Exit all trades · kill switch** | Positions tab, second sub-tab | Type **EXIT ALL**, then click **Sell all N stocks now** |
+| **Exit all trades except Protected (N)** (red) | Top of every page. N is how many positions it would sell (protected stocks aren't counted) | Click it to see the list, then click **Sell N stocks now** |
+| **Exit all trades except Protected · kill switch** | Positions tab, second sub-tab | Type **EXIT ALL**, then click **Sell all N stocks now** |
 
-Until v1.15.0 the top button was **Exit today's trades** and sold only that day's buys.
+Until v1.15.0 the top button was **Exit today's trades** and sold only that day's buys. In v1.15.0 it was briefly called **Exit all trades**.
 
 1. Open either one. Nothing is sold yet: you see each stock, the date it was bought, its quantity and its profit or loss at the last scan.
 2. Confirm. The app **pauses trading first**, then sends all the sell orders at once.
@@ -382,7 +382,7 @@ PY universe              # refresh constituents
 PY pause | PY resume     # kill switch: no new orders, positions kept
 PY exit-today-preview    # same as exit-all-preview (kept for older scripts)
 PY exit-today            # same as exit-all, but asks you to type EXIT
-PY exit-all-preview      # what Exit all trades would sell, and anything blocking it (JSON)
+PY exit-all-preview      # what Exit all trades except Protected would sell, and anything blocking it (JSON)
 PY exit-all              # pause, then sell EVERY algo position (asks you to type EXIT ALL)
 PY reset-preview         # what a reset would archive, and anything blocking it (JSON)
 echo '{"confirm_text":"RESET"}' | PY reset   # archive trades and start fresh (needs features.allow_reset)
@@ -427,7 +427,7 @@ PY login-url             # print Kite login URL
 ## 9. Emergency stop
 
 1. **To stop new orders:** click **Pause** in the dashboard (or run `PY pause`). Positions are kept.
-   **To also sell everything the algo holds** (protected stocks kept): click **Exit all trades** ([how it works](#exit-all-trades-kill-switch-that-sells)).
+   **To also sell everything the algo holds** (protected stocks kept): click **Exit all trades except Protected** ([how it works](#exit-all-trades-except-protected-kill-switch-that-sells)).
 2. To stop the engine completely: Mac `launchctl bootout gui/$(id -u)/com.kitesmaalgo.india.engine`; Linux `systemctl --user stop kitesmaalgo-india-engine` (add `systemctl --user disable --now kitesmaalgo-india-engine.timer` to stop future days); Windows: see [Windows guide → Emergency stop](../windows/WINDOWS_GUIDE.md#7-emergency-stop)
 3. All other open positions stay in your Kite holdings. Exit them manually in Kite if needed, and they'll stop being tracked once sold.
 

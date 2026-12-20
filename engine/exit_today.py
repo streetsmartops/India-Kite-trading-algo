@@ -1,8 +1,8 @@
 """Kill switch: pause trading, then sell every position the algo holds, whenever it was bought,
 except protected holdings.
 
-Two buttons run it: "Exit all trades" at the top of every page (confirm word EXIT, the older
-"exit-today" command) and Positions -> "Exit all trades" (confirm word EXIT ALL). Both sell the same
+Two buttons run it: "Exit all trades except Protected" at the top of every page (confirm word EXIT, the older
+"exit-today" command) and Positions -> "Exit all trades except Protected" (confirm word EXIT ALL). Both sell the same
 stocks; the scope argument only picks the confirm word. Until v1.15.0 the top button sold only
 today's buys.
 
