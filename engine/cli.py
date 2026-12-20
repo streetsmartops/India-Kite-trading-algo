@@ -9,7 +9,7 @@
   login-url          print the Kite login URL
   exchange-token T   swap a Kite request_token for today's access token
   pause | resume     kill switch for new orders
-  exit-today         pause, then sell everything the algo bought today (asks you to type EXIT)
+  exit-today         pause, then sell every algo position except protected (asks you to type EXIT; same as exit-all)
   exit-today-preview JSON: what exit-today would sell, and anything blocking it
   exit-all           pause, then sell EVERY position the algo holds (asks you to type EXIT ALL)
   exit-all-preview   JSON: what exit-all would sell, and anything blocking it

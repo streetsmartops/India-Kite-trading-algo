@@ -1,9 +1,10 @@
-"""Kill switches: pause trading, then sell what the algo holds.
+"""Kill switch: pause trading, then sell every position the algo holds, whenever it was bought,
+except protected holdings.
 
-- Exit today's trades (scope "today"): only positions the algo opened today. The quantity is checked
-  against today's positions in Kite.
-- Exit all trades (scope "all"): every position the algo holds, whenever it was bought. The quantity is
-  checked against your Kite holdings plus today's positions.
+Two buttons run it: "Exit all trades" at the top of every page (confirm word EXIT, the older
+"exit-today" command) and Positions -> "Exit all trades" (confirm word EXIT ALL). Both sell the same
+stocks; the scope argument only picks the confirm word. Until v1.15.0 the top button sold only
+today's buys.
 
 Protected holdings and shares you bought yourself are never sold: in live mode each sale is capped at the
 smaller of what the algo bought and what Kite shows, so if you already sold some by hand it never sells
@@ -21,10 +22,10 @@ from .data import KiteData, get_source, kite_client
 from .lock import Busy, order_lock
 from .market_hours import is_market_open, now_ist
 
-REASON = "EXIT TODAY (kill switch)"
-REASONS = {"today": REASON, "all": "EXIT ALL (kill switch)"}
-CONFIRM = {"today": "EXIT", "all": "EXIT ALL"}
-NAMES = {"today": "Exit today", "all": "Exit all"}
+REASON = "EXIT ALL (kill switch)"
+REASONS = {"today": REASON, "all": REASON}
+CONFIRM = {"today": "EXIT", "all": "EXIT ALL"}   # "today" = the top button (kept name for older scripts)
+NAMES = {"today": "Exit all", "all": "Exit all"}
 EXIT_TAG = TAG + "x"
 LIMITS_PCT = (0.5, 1.0, 2.0)  # each try may sell this far below the last price
 FILL_WAIT = 20                # seconds to wait for fills in each try
@@ -38,13 +39,12 @@ def _bought_mode(sym):
 
 
 def _split(cfg, scope="today"):
-    """(positions to sell, [symbol + why it is left alone], number of older positions kept)"""
-    today, prot = now_ist().date().isoformat(), protected_symbols(cfg)
+    """(positions to sell, [symbol + why it is left alone], 0). Every position is sold except protected
+    holdings and positions from the other mode (paper vs live). The 0 is kept for older callers."""
+    prot = protected_symbols(cfg)
     sell, skip, older = [], [], 0
     for p in store.positions():
-        if scope == "today" and p["entry_date"] != today:
-            older += 1
-        elif p["symbol"].upper() in prot:
+        if p["symbol"].upper() in prot:
             skip.append({"symbol": p["symbol"], "why": "protected holding, never sold"})
         elif _bought_mode(p["symbol"]) != cfg["mode"]:
             skip.append({"symbol": p["symbol"], "why": "bought with real money, but the app is in paper mode now"
@@ -59,8 +59,7 @@ def preview(scope="today"):
     sell, skip, older = _split(cfg, scope)
     blockers = []
     if not sell:
-        blockers.append("The algo has bought nothing today that is still held." if scope == "today"
-                        else "The algo holds no positions it can sell.")
+        blockers.append("The algo holds no positions it can sell.")
     elif cfg["mode"] == "live":
         if not live_enabled(cfg):
             blockers.append("KITE_LIVE_CONFIRM is not set in .env, so the app may not place real orders. Sell in Kite instead.")
@@ -81,8 +80,7 @@ def exit_today(confirm_text="", scope="today"):
     if not p["allowed"]:
         return {"ok": False, "errors": p["blockers"]}
     KILL_SWITCH.touch()  # first: the engine sends nothing new from here on
-    what = "bought today" if scope == "today" else "the algo holds"
-    store.log(f"{NAMES[scope].upper()} started by user: trading PAUSED, selling {len(p['sell'])} stock(s) {what}.", "WARN")
+    store.log(f"EXIT ALL started by user: trading PAUSED, selling {len(p['sell'])} stock(s) the algo holds.", "WARN")
     rows = []
     try:
         with order_lock(wait=90):  # let an order already in progress finish and be recorded
@@ -159,18 +157,17 @@ def _book(o, px, reason=REASON):
     return n
 
 
-def _in_kite(k, scope):
-    """Shares Kite shows you can sell, by symbol. Today: today's CNC positions only. All: your holdings
-    (settled + T1) plus today's CNC positions (today's buys add, today's sells subtract)."""
+def _in_kite(k, scope=None):
+    """Shares Kite shows you can sell, by symbol: your holdings (settled + T1) plus today's CNC
+    positions (today's buys add, today's sells subtract)."""
     have = {}
     for x in k.positions()["day"]:
         if x["exchange"] == "NSE" and x["product"] == k.PRODUCT_CNC:
             have[x["tradingsymbol"]] = x["quantity"]
-    if scope == "all":
-        for h in k.holdings():
-            if h.get("exchange", "NSE") in ("NSE", "BSE"):
-                s = h["tradingsymbol"]
-                have[s] = have.get(s, 0) + int(h.get("quantity") or 0) + int(h.get("t1_quantity") or 0)
+    for h in k.holdings():
+        if h.get("exchange", "NSE") in ("NSE", "BSE"):
+            s = h["tradingsymbol"]
+            have[s] = have.get(s, 0) + int(h.get("quantity") or 0) + int(h.get("t1_quantity") or 0)
     return have
 
 
@@ -198,8 +195,7 @@ def _live(src, sell, rows, scope="today"):
             continue
         n = min(have, max(0, day.get(sym, 0)))
         if n < have:
-            r["why"] = (f"Kite shows {n} of {have} share(s) left from today" if scope == "today"
-                        else f"Kite shows {n} of {have} share(s) in your account") + f", so {have - n} not sold (sold by hand?)"
+            r["why"] = f"Kite shows {n} of {have} share(s) in your account, so {have - n} not sold (sold by hand?)"
         if n:
             left[sym] = {"qty": n, "row": r}
     ticks = {}

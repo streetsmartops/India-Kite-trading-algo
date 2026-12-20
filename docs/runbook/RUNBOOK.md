@@ -125,56 +125,48 @@ The engine starts by itself at 09:10 on weekdays. Open the dashboard whenever yo
 Buttons:
 - **Run scan now** runs one cycle. In paper mode it ignores the entry time window; in live mode it respects it.
 - **Pause / Resume** is the kill switch for **new orders**. Positions are kept and prices are still tracked. It's the same as `PY pause` / `PY resume`, which create or delete `data/PAUSED`.
-- **Exit today's trades** pauses trading **and sells** everything the algo bought today. See below.
-- **Positions → Exit all trades** pauses trading **and sells every position the algo holds**, whenever it was bought. See below.
+- **Exit all trades** (top button, or Positions → Exit all trades) pauses trading **and sells every position the algo holds**, except protected stocks. See below.
 
-### Exit today's trades (kill switch that sells)
+### Exit all trades (kill switch that sells)
 
-The red **Exit today's trades (N)** button at the top of every page, where N is how many stocks the algo bought today and still holds. Use it any time from 09:15 to 15:30 IST on a trading day.
+Two buttons do the same thing: pause trading, then sell **every position the algo holds, whenever it was bought, except protected stocks**. Use either any time from 09:15 to 15:30 IST on a trading day.
 
-1. Click it. Nothing is sold yet: you see each stock, its quantity and its profit or loss at the last scan.
-2. Click **Sell N stocks now**. The app **pauses trading first**, then sends all the sell orders at once.
+| Button | Where | How you confirm |
+|---|---|---|
+| **Exit all trades (N)** (red) | Top of every page. N is how many positions the algo holds | Click it to see the list, then click **Sell N stocks now** |
+| **Exit all trades · kill switch** | Positions tab, second sub-tab | Type **EXIT ALL**, then click **Sell all N stocks now** |
+
+Until v1.15.0 the top button was **Exit today's trades** and sold only that day's buys.
+
+1. Open either one. Nothing is sold yet: you see each stock, the date it was bought, its quantity and its profit or loss at the last scan.
+2. Confirm. The app **pauses trading first**, then sends all the sell orders at once.
 3. The result shows how many shares of each stock were sold, and the reason for anything that wasn't.
 
 | | What happens |
 |---|---|
-| **Sold** | Only stocks the algo bought **today** |
-| **Not sold** | Older positions, protected holdings, and shares you bought yourself |
+| **Sold** | Every position the algo holds, from any day |
+| **Not sold** | Protected stocks (`protected_symbols`), and shares you bought yourself in Kite |
+| **Quantity** | At most what the algo bought, and at most what Kite shows in your account (holdings, including T1, plus today's positions). Shares you sold by hand are never sold twice |
 | **Price** | Limit orders 0.5% below the live price. What isn't sold in about 20 s is cancelled and retried at 1%, then 2%. Nothing is sold lower than that |
 | **Daily order cap** | Doesn't apply to this exit |
-| **Afterwards** | Trading stays **paused** until you click **Resume**. While paused, older positions don't sell at their targets either |
-| **After Resume** | The algo may buy other stocks, because slots are free. It doesn't buy the same stock again on the same signal |
+| **Afterwards** | Trading stays **paused** until you click **Resume** |
+| **After Resume** | The algo may buy again, because slots are free. It doesn't buy the same stock again on the same signal |
 | **Paper mode** | Works the same with pretend trades, at any hour |
 
 Good to know:
 - **You must be logged in to Kite.** Without a login the button explains that and sells nothing.
-- **Sold some by hand already?** The app checks today's positions in Kite and never sells more than is left there.
+- **Older stocks are sold from your demat holdings.** Unless you have DDPI, Kite may ask you to authorise the sale with your CDSL TPIN, as for any holdings sale. Authorise it in Kite, then click again.
 - **Some stocks can't be sold on the day they're bought** (trade-to-trade stocks), and a stock at its lower circuit has no buyers. These show as not sold.
-- **"CHECK KITE"** means Kite didn't confirm the order. It isn't sent again automatically. Look at the order in Kite first, then click Exit again if needed.
+- **"CHECK KITE"** means Kite didn't confirm the order. It isn't sent again automatically. Look at the order in Kite first, then click again if needed.
 - **Charges:** Zerodha treats a same-day buy and sell as intraday. The app still records its usual delivery estimate, so your contract note will differ slightly.
-- From a terminal: `PY exit-today` lists the stocks and asks you to type `EXIT`.
+- **Use Refresh** on the Positions sub-tab if the page has been open a while: the list is read when you open it.
+- From a terminal: `PY exit-all` (type `EXIT ALL`) or `PY exit-today` (type `EXIT`). Both sell the same.
 
-### Exit all trades (kill switch that sells everything)
+### What the app never sells
 
-On the **Positions** tab, open the red **Exit all trades · kill switch** sub-tab. It sells **every** position the algo holds, not just today's buys. Use it any time from 09:15 to 15:30 IST on a trading day.
-
-1. Open the sub-tab. Nothing is sold yet: you see each stock, the date it was bought, its quantity and its profit or loss at the last scan.
-2. Type **EXIT ALL** in the box. The button stays locked until you do.
-3. Click **Sell all N stocks now**. The app **pauses trading first**, then sends all the sell orders at once.
-4. The result shows how many shares of each stock were sold, and the reason for anything that wasn't.
-
-| | What happens |
-|---|---|
-| **Sold** | Every position the algo holds, whenever it was bought |
-| **Not sold** | Protected holdings (e.g. those in `protected_symbols`), and shares you bought yourself |
-| **Quantity** | At most what the algo bought, and at most what Kite shows in your account (holdings, including T1, plus today's positions). Shares you sold by hand are never sold twice |
-| **Price, daily cap, afterwards** | The same as Exit today's trades: limit orders 0.5% → 1% → 2% below the live price, no daily cap, and trading stays **paused** until you click **Resume** |
-| **Paper mode** | Works the same with pretend trades, at any hour |
-
-Good to know:
-- **Older stocks are sold from your demat holdings.** Unless you have DDPI, Kite may ask you to authorise the sale with your CDSL TPIN, as for any holdings sale. Authorise it in Kite, then click the button again.
-- **Use Refresh** before selling if the page has been open a while: the list is read when you open the sub-tab.
-- From a terminal: `PY exit-all` lists the stocks and asks you to type `EXIT ALL`.
+- **Protected holdings** (`protected_symbols`, editable on the Settings tab): never bought or sold, by the scan, either kill switch or the Test run. The order code refuses them again right before anything is sent to Kite.
+- **Shares you buy yourself in Kite**, outside the app: the app sells only what it bought. It never adds your Kite holdings to its positions, so a stock only you hold is never sold. If you and the algo hold the same stock, it sells only the algo's quantity, and the kill switches also cap each sale at what Kite shows.
+- One case it can't tell apart: Kite doesn't label which shares are whose. If you sell the algo's shares by hand and keep your own of the same stock, the algo will still sell its quantity at its target. Sell your own instead, or use **Pause**.
 
 ## 4. Going live
 
@@ -388,8 +380,8 @@ PY backtest 3            # replay the rules over the last 3 years
 PY backtest 3 --exit-same-day   # what if every buy were sold the same day (prints only, not saved)
 PY universe              # refresh constituents
 PY pause | PY resume     # kill switch: no new orders, positions kept
-PY exit-today-preview    # what Exit today's trades would sell, and anything blocking it (JSON)
-PY exit-today            # pause, then sell everything bought today (asks you to type EXIT)
+PY exit-today-preview    # same as exit-all-preview (kept for older scripts)
+PY exit-today            # same as exit-all, but asks you to type EXIT
 PY exit-all-preview      # what Exit all trades would sell, and anything blocking it (JSON)
 PY exit-all              # pause, then sell EVERY algo position (asks you to type EXIT ALL)
 PY reset-preview         # what a reset would archive, and anything blocking it (JSON)
@@ -435,8 +427,7 @@ PY login-url             # print Kite login URL
 ## 9. Emergency stop
 
 1. **To stop new orders:** click **Pause** in the dashboard (or run `PY pause`). Positions are kept.
-   **To also sell what the algo bought today:** click **Exit today's trades** ([how it works](#exit-todays-trades-kill-switch-that-sells)).
-   **To sell everything the algo holds:** Positions → **Exit all trades** ([how it works](#exit-all-trades-kill-switch-that-sells-everything)).
+   **To also sell everything the algo holds** (protected stocks kept): click **Exit all trades** ([how it works](#exit-all-trades-kill-switch-that-sells)).
 2. To stop the engine completely: Mac `launchctl bootout gui/$(id -u)/com.kitesmaalgo.india.engine`; Linux `systemctl --user stop kitesmaalgo-india-engine` (add `systemctl --user disable --now kitesmaalgo-india-engine.timer` to stop future days); Windows: see [Windows guide → Emergency stop](../windows/WINDOWS_GUIDE.md#7-emergency-stop)
 3. All other open positions stay in your Kite holdings. Exit them manually in Kite if needed, and they'll stop being tracked once sold.
 

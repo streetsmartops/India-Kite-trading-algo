@@ -102,7 +102,7 @@ function state() {
   try { version = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim(); } catch {}
   return {
     version, config: c, meta: m, market: marketStatus(), kite: { ...tokenStatus(), apiKeyConfigured: envHasKey() },
-    exitToday: { count: pos.filter(p => p.entry_date === marketStatus().ist.slice(0, 10)).length, running: exiting },
+    exitToday: { count: pos.length, running: exiting },  // the top button now sells every position (protected skipped)
     exitAll: { count: pos.length, running: exiting },
     paused: fs.existsSync(path.join(DATA, 'PAUSED')), busy: running,
     kpi: { start, cash, invested, marketValue: mv, equity: cash + mv, unrealized: mv - invested, realized,
