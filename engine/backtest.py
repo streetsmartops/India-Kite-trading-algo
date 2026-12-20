@@ -17,7 +17,7 @@ import math
 import pandas as pd
 
 from .broker import delivery_charges
-from .config import DATA
+from .config import DATA, protected_symbols
 from .strategy import evaluate_entry, profit_target_pct, stop_loss_pct
 from .universe import cap_classes
 
@@ -27,6 +27,8 @@ BUY_COST = 1.002  # slippage + buy charges, per rupee, when sizing an order
 def run(cfg, hist, start_capital=None, same_day_exit=False):
     """Replay the rules over hist ({symbol: daily OHLCV DataFrame}). Returns the summary, trades and curve."""
     capital = start_capital or cfg["starting_capital"]
+    prot = protected_symbols(cfg)  # never bought or sold, here as in live trading (callers drop them too)
+    hist = {s: df for s, df in hist.items() if s.upper() not in prot}
     warmup = cfg["strategy"]["min_history_days"]
     dates = sorted(set().union(*[set(df.index) for df in hist.values()]))[warmup:]
     book = {"cash": capital, "pos": {}, "trades": [], "exits_by": {"52w_high": 0, "target": 0}}

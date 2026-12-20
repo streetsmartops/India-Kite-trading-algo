@@ -76,7 +76,7 @@ class Live(Base):
         self.assertTrue(p["allowed"], p)
         self.assertEqual((p["scope"], p["older"], sorted(x["symbol"] for x in p["sell"])), ("all", 0, ["NEW", "OLD"]))
         self.assertTrue(all(x["entry_date"] for x in p["sell"]))
-        self.assertEqual(ex.preview()["older"], 1)  # exit today still keeps OLD
+        self.assertEqual(sorted(x["symbol"] for x in ex.preview()["sell"]), ["NEW", "OLD"])  # the top button lists the same
 
     def test_nothing_to_sell(self):
         self.bought("MYCORE")
@@ -86,11 +86,12 @@ class Live(Base):
         self.assertFalse(ex.exit_all("EXIT ALL")["ok"])
         self.assertFalse(self.kill.exists())
 
-    def test_exit_today_is_unchanged(self):
-        self.bought("NEW"); self.older("OLD")
+    def test_top_button_sells_the_same_as_exit_all(self):
+        self.bought("NEW"); self.older("OLD"); self.bought("MYCORE")
+        self.assertFalse(ex.exit_today("EXIT ALL")["ok"])  # the top button's word is EXIT
         self.assertTrue(ex.exit_today("EXIT")["ok"])
-        self.assertEqual(self.held(), {"OLD": 10})
-        self.assertEqual(self.reasons(), {"EXIT TODAY (kill switch)"})
+        self.assertEqual(self.held(), {"MYCORE": 10})
+        self.assertEqual(self.reasons(), {"EXIT ALL (kill switch)"})
 
     def test_refused_order_is_recorded_as_exit_all(self):
         self.older("OLD"); self.kite.script["OLD"] = ["refuse"]

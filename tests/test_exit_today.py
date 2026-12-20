@@ -23,6 +23,7 @@ class FakeKite:
 
     def __init__(self, day):
         self.day, self.book, self.prices = day, {}, {}
+        self.hold = {}        # your Kite holdings: symbol -> (settled quantity, T1 quantity)
         self.script = {}      # symbol -> list of behaviours, one per order; the default is "fill"
         self.cancelled = []
         self.hook = None
@@ -70,6 +71,9 @@ class FakeKite:
     def positions(self):
         return {"day": [{"exchange": "NSE", "product": "CNC", "tradingsymbol": s, "quantity": q} for s, q in self.day.items()]}
 
+    def holdings(self):
+        return [{"exchange": "NSE", "tradingsymbol": s, "quantity": q, "t1_quantity": t1} for s, (q, t1) in self.hold.items()]
+
     def ltp(self, keys):
         return {k: {"last_price": self.prices.get(k[4:], 100.0)} for k in keys}
 
@@ -116,18 +120,23 @@ class Base(unittest.TestCase):
                       ((now_ist().date() - timedelta(days=days_ago)).isoformat(), sym))
         if in_kite and not days_ago:
             self.kite.day[sym] = self.kite.day.get(sym, 0) + qty
+        elif in_kite:  # bought on an earlier day: now in your Kite holdings
+            q, t1 = self.kite.hold.get(sym, (0, 0))
+            self.kite.hold[sym] = (q + qty, t1)
 
     def held(self):
         return {p["symbol"]: p["qty"] for p in store.positions()}
 
 
 class Live(Base):
-    def test_sells_only_todays_buys_and_stays_paused(self):
-        self.bought("AAA"); self.bought("BBB", 5); self.bought("OLD", days_ago=1); self.bought("MYCORE")
+    def test_top_button_sells_everything_except_protected_and_stays_paused(self):
+        # From v1.15.0 the top button sells every position, not just today's buys.
+        self.bought("AAA"); self.bought("BBB", 5); self.bought("OLD", days_ago=1); self.bought("OLDER", days_ago=60)
+        self.bought("MYCORE")
         r = ex.exit_today("EXIT")
         self.assertTrue(r["ok"], r)
-        self.assertEqual(self.held(), {"OLD": 10, "MYCORE": 10})
-        self.assertEqual({o["tradingsymbol"] for o in self.kite.sells()}, {"AAA", "BBB"})
+        self.assertEqual(self.held(), {"MYCORE": 10})
+        self.assertEqual({o["tradingsymbol"] for o in self.kite.sells()}, {"AAA", "BBB", "OLD", "OLDER"})
         self.assertTrue(self.kill.exists())
 
     def test_needs_the_word(self):
@@ -273,11 +282,11 @@ class Paper(Base):
     mode = "paper"
 
     def test_paper_exit(self):
-        self.bought("AAA"); self.bought("OLD", days_ago=2); self.bought("REAL", mode="live")
+        self.bought("AAA"); self.bought("OLD", days_ago=2); self.bought("REAL", mode="live"); self.bought("MYCORE")
         with mock.patch.object(ex, "is_market_open", lambda: False):
             r = ex.exit_today("EXIT")
         self.assertTrue(r["ok"], r)
-        self.assertEqual(self.held(), {"OLD": 10, "REAL": 10})
+        self.assertEqual(self.held(), {"REAL": 10, "MYCORE": 10})  # a real-money position isn't paper-sold
         self.assertEqual(self.kite.book, {})
 
 

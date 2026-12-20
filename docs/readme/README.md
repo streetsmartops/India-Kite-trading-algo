@@ -105,8 +105,7 @@ Every signal and every check result is shown in the dashboard's **Signals** tab.
 - **Protected holdings.** These are removed from the universe **and** refused at the order layer, for BUY and SELL.
 - **The algo only sells what it bought.** Positions are tracked in its own database.
 - **Guards:** a Pause kill switch, max 10 orders/day, a per-order value cap, limit orders only, and unfilled orders cancelled after 60 s.
-- **Exit today's trades:** one button pauses trading and sells everything the algo bought today. Older positions and protected holdings are kept.
-- **Exit all trades:** a sub-tab under Positions that pauses trading and sells every position the algo holds, after you type EXIT ALL. Protected holdings and your own shares are kept. See [Runbook](../runbook/RUNBOOK.md#exit-todays-trades-kill-switch-that-sells).
+- **Exit all trades:** a red kill switch (top of every page, and a sub-tab under Positions) pauses trading and sells every position the algo holds. Protected stocks and shares you bought yourself are kept.
 - **Margin check:** no new buys when the money is used up. That means the algo's cash in paper mode, and the smaller of the algo's cash and your free Kite margin in live mode, minus an optional `margin_reserve`. If Kite's margin can't be read, it doesn't buy. Sells always continue.
 
 ## Settings: where to change things
@@ -194,7 +193,7 @@ Run on 7 Dec 2026 with SMA **5/20** (the settings at the time), ₹50,000 capita
 
 ### What if every trade were sold the same day? (v1.13, run 17 Dec 2026)
 
-The **Exit today's trades** button is for emergencies. This replay shows what using it **every day** would have done: buy at the open, sell at that day's close. Template settings (SMA 6/30, ₹20,000), Jan 2025 → Dec 2026, delivery charges included:
+This replay shows what selling every buy **the same day** would have done (what the old Exit today's trades button did, before v1.15.0): buy at the open, sell at that day's close. Template settings (SMA 6/30, ₹20,000), Jan 2025 → Dec 2026, delivery charges included:
 
 | Stocks | Normal rules | Sold the same day, every time |
 |---|---|---|

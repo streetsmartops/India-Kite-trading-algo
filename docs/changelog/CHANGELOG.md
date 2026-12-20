@@ -23,9 +23,14 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 - **Exit all trades (kill switch).** A new red **Exit all trades · kill switch** sub-tab on the Positions tab, next to **Open positions**. It pauses trading, then sells **every** position the algo holds, whenever it was bought.
   - It lists each stock with its buy date, quantity and P&L first, and the button stays locked until you type **EXIT ALL**.
   - Protected holdings and shares you bought yourself are never sold. In live mode each sale is capped at what Kite shows in your account: holdings (including T1) plus today's positions.
-  - The same limit-order retries, order lock and stay-paused behaviour as **Exit today's trades**, which is unchanged.
+  - The same limit-order retries, order lock and stay-paused behaviour as before.
   - Terminal: `PY exit-all` and `PY exit-all-preview`.
-- 10 tests (43 in all).
+- **Tests that the app never sells protected holdings or shares you bought yourself in Kite** (`tests/test_never_sold.py`), on every path that sells: the scan (profit target, 52-week high, stop-loss), both kill-switch buttons, the order guard, and the Test run. This includes a protected stock you bought directly in Kite and never through the app: it is never listed, bought, sold or adopted as an algo position, at any price. Each test was checked by breaking the safeguard it covers and seeing it fail.
+- 24 tests (57 in all). The exit tests now check that both buttons sell every position except protected stocks.
+
+### Changed
+- **The top kill-switch button now sells every position, not just today's buys.** It's renamed **Exit all trades (N)**, and sells everything the algo holds except protected stocks: the same as the Positions sub-tab. It keeps its two-click confirm; the sub-tab asks you to type EXIT ALL. Shares you bought yourself in Kite are still never sold.
+- The Test run now leaves out protected holdings itself, as live trading does. Before, it relied on the caller having removed them; every caller already did, so results don't change.
 
 ## [1.14.1] - 2026-12-20
 ### Fixed
