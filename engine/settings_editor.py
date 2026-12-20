@@ -188,101 +188,154 @@ def _clean(new):
 
 
 def check(new):
-    """Validate a proposed change. Returns errors, warnings, confirmations needed and the diff."""
+    """Check a proposed change. Returns errors (block saving), warnings (shown), confirmations
+    (must be ticked, and in live mode CONFIRM typed) and the list of changes."""
     cur = current()
-    old, acct = cur["values"], cur["account"]
+    old = cur["values"]
     vals, errs = _clean(new)
-    warns, confirms = [], []
     if errs:
         return {"ok": False, "errors": errs, "warnings": [], "confirm": [], "changes": [], "values": vals}
 
-    # Feature flags: a locked group can't change. Uses the flags as SAVED (not as submitted),
-    # so unlocking takes its own save and can't ride along with the change it unlocks.
-    for f, (label, fields) in FLAGS.items():
-        if old.get(f, True):
+    errs = _locked_by_flags(vals, old) + _rule_errors(vals, cur)
+    warns = _order_value_warnings(vals, old, cur["per_position_pct"])
+    cap_errs, cap_warns = _capital_change(vals, cur["account"], cur["mode"])
+    errs += cap_errs
+    warns += cap_warns + _effect_warnings(vals, old, cur["account"])
+    prot_warns, confirms = _protection_changes(vals, old, cur["account"])
+    warns += prot_warns
+    if cur["mode"] == "live" and _more_money_at_risk(vals, old):
+        confirms.append("You are in LIVE mode and this change lets the algo put more real money at risk.")
+    return {"ok": not errs, "errors": errs, "warnings": warns, "confirm": confirms,
+            "changes": _changes(vals, old, cur["file_values"]), "values": vals, "live": cur["mode"] == "live"}
+
+
+def _locked_by_flags(vals, old):
+    """A locked group can't change. Uses the flags as SAVED (not as submitted), so unlocking takes its
+    own save and can't ride along with the change it unlocks."""
+    errs = []
+    for flag, (label, fields) in FLAGS.items():
+        if old.get(flag, True):
             continue
         moved = [FIELDS[k][1] for k in fields if vals.get(k) != old.get(k)]
         if moved:
             errs.append(f"{', '.join(moved)}: locked by the feature flag '{label}'. Turn it on first, then make the change.")
+    return errs
 
+
+def _rule_errors(vals, cur):
+    errs = []
     if vals["fast_sma"] >= vals["slow_sma"]:
         errs.append("Fast SMA must be smaller than Slow SMA")
     if vals["slow_sma"] > cur["min_history_days"] - 10:
         errs.append(f"Slow SMA must be at most {cur['min_history_days'] - 10} (history loaded is {cur['min_history_days']} days)")
     if vals["max_order_value"] > vals["starting_capital"]:
         errs.append("Max order value cannot be more than the algo capital")
+    return errs
 
-    per_stock = vals["starting_capital"] * (cur["per_position_pct"] or 20) / 100
-    money_changed = vals["max_order_value"] != old["max_order_value"] or vals["starting_capital"] != old["starting_capital"]
-    if not money_changed:
-        pass
-    elif vals["max_order_value"] < per_stock * 0.5:
-        warns.append(f"Max order value ₹{vals['max_order_value']:,} is well below the planned ₹{per_stock:,.0f} per stock, "
-                     "so positions will be smaller than intended.")
-    elif vals["max_order_value"] > per_stock:
-        warns.append(f"Max order value ₹{vals['max_order_value']:,} never limits anything: each buy is already capped at "
-                     f"{cur['per_position_pct']}% of equity (≈ ₹{per_stock:,.0f}).")
 
-    # Capital: the store is the source of truth; a change adds or withdraws cash.
-    if acct["capital"] is not None and vals["starting_capital"] != acct["capital"]:
-        delta = vals["starting_capital"] - acct["capital"]
-        if acct["cash"] + delta < 0:
-            errs.append(f"Can't lower capital by ₹{-delta:,.0f}: only ₹{acct['cash']:,.0f} is uninvested cash "
-                        f"(₹{acct['invested']:,.0f} is in open positions). The lowest possible now is "
-                        f"₹{acct['capital'] - acct['cash']:,.0f}.")
-        else:
-            warns.append(f"{'Adds' if delta > 0 else 'Withdraws'} ₹{abs(delta):,.0f} {'to' if delta > 0 else 'from'} the algo's cash "
-                         f"(₹{acct['cash']:,.0f} → ₹{acct['cash'] + delta:,.0f}).")
-            if cur["mode"] == "live":
-                warns.append("Live mode: make sure your Kite account actually has this much free cash.")
+def _order_value_warnings(vals, old, per_position_pct):
+    """Only when capital or max order value changed: is the max order value far below or above one stock's share?"""
+    if vals["max_order_value"] == old["max_order_value"] and vals["starting_capital"] == old["starting_capital"]:
+        return []
+    per_stock = vals["starting_capital"] * (per_position_pct or 20) / 100
+    if vals["max_order_value"] < per_stock * 0.5:
+        return [f"Max order value ₹{vals['max_order_value']:,} is well below the planned ₹{per_stock:,.0f} per stock, "
+                "so positions will be smaller than intended."]
+    if vals["max_order_value"] > per_stock:
+        return [f"Max order value ₹{vals['max_order_value']:,} never limits anything: each buy is already capped at "
+                f"{per_position_pct}% of equity (≈ ₹{per_stock:,.0f})."]
+    return []
 
+
+def _capital_change(vals, acct, mode):
+    """The algo's account is the source of truth for capital; a change adds or withdraws cash.
+    Returns (errors, warnings)."""
+    if acct["capital"] is None or vals["starting_capital"] == acct["capital"]:
+        return [], []
+    delta = vals["starting_capital"] - acct["capital"]
+    if acct["cash"] + delta < 0:
+        return [f"Can't lower capital by ₹{-delta:,.0f}: only ₹{acct['cash']:,.0f} is uninvested cash "
+                f"(₹{acct['invested']:,.0f} is in open positions). The lowest possible now is "
+                f"₹{acct['capital'] - acct['cash']:,.0f}."], []
+    warns = [f"{'Adds' if delta > 0 else 'Withdraws'} ₹{abs(delta):,.0f} {'to' if delta > 0 else 'from'} the algo's cash "
+             f"(₹{acct['cash']:,.0f} → ₹{acct['cash'] + delta:,.0f})."]
+    if mode == "live":
+        warns.append("Live mode: make sure your Kite account actually has this much free cash.")
+    return [], warns
+
+
+def _effect_warnings(vals, old, acct):
+    """What the change will do to positions already held and to the saved test run."""
+    warns = []
     if vals["max_positions"] < len(acct["held"]):
         warns.append(f"The algo holds {len(acct['held'])} stocks. Nothing is sold; it simply buys nothing new "
                      f"until fewer than {vals['max_positions']} remain.")
-
     if vals["fast_sma"] != old["fast_sma"] or vals["slow_sma"] != old["slow_sma"]:
         warns.append("New SMA lengths apply to future buys only. The saved Test run results are now out of date — "
                      "click 'Re-run test run' to see how the new rule would have done.")
-
-    tgt = [k for k in ("target_large", "target_mid", "target_small") if vals.get(k) != old.get(k)]
-    if tgt:
+    targets = [k for k in ("target_large", "target_mid", "target_small") if vals.get(k) != old.get(k)]
+    if targets:
         warns.append("New profit targets apply at the next scan to ALL open positions (each keeps the size class it had "
                      "when bought). A position already above its new target is sold at that scan.")
-        if any(vals.get(k) is None for k in tgt):
+        if any(vals.get(k) is None for k in targets):
             warns.append("A blank target switches it off: those stocks sell only at the 52-week high.")
     if vals["indices"] != old["indices"]:
         warns.append("The stock list is rebuilt at the next scan (needs internet). Stocks the algo already holds "
                      "keep their 52-week-high sell rule even if their index is removed.")
+    return warns
 
-    added = [s for s in vals["protected_symbols"] if s not in old["protected_symbols"]]
-    removed = [s for s in old["protected_symbols"] if s not in vals["protected_symbols"]]
+
+def _protection_changes(vals, old, acct):
+    """Returns (warnings, confirmations) for stocks added to or removed from protection."""
+    warns, confirms = [], []
     known = _known_symbols()
-    for s in added:
+    for s in _added(vals, old):
         if known and s not in known:
             warns.append(f"{s} isn't in the scanned index lists. That's fine if it's outside them — but check the spelling.")
         if s in acct["held"]:
             confirms.append(f"The algo currently holds {s}. Protecting it means the algo will NEVER sell it, "
                             "not even at its 52-week high.")
-    for s in removed:
+    for s in _removed(vals, old):
         confirms.append(f"Removing {s} from protection: the algo may BUY {s} on a crossover and later sell those "
                         "algo-bought shares. (It never sells shares it didn't buy.)")
+    return warns, confirms
 
-    risk_up = (vals["starting_capital"] > old["starting_capital"] or vals["max_positions"] > old["max_positions"]
-               or vals["max_orders_per_day"] > old["max_orders_per_day"]
-               or vals["max_order_value"] > old["max_order_value"] or bool(removed))
-    if cur["mode"] == "live" and risk_up:
-        confirms.append("You are in LIVE mode and this change lets the algo put more real money at risk.")
 
+def _added(vals, old):
+    return [s for s in vals["protected_symbols"] if s not in old["protected_symbols"]]
+
+
+def _removed(vals, old):
+    return [s for s in old["protected_symbols"] if s not in vals["protected_symbols"]]
+
+
+def _more_money_at_risk(vals, old):
+    return (vals["starting_capital"] > old["starting_capital"] or vals["max_positions"] > old["max_positions"]
+            or vals["max_orders_per_day"] > old["max_orders_per_day"]
+            or vals["max_order_value"] > old["max_order_value"] or bool(_removed(vals, old)))
+
+
+def _changes(vals, old, file_vals):
+    """Fields that differ from the form or from the file, so a hand-edited capital is reconciled too."""
     changes = []
-    fv = cur["file_values"]  # diff against what is in the file, so a hand-edited capital is reconciled too
     for k, (_, label) in FIELDS.items():
-        if vals.get(k) != fv.get(k) or vals.get(k) != old.get(k):
+        if vals.get(k) != file_vals.get(k) or vals.get(k) != old.get(k):
             ch = {"key": k, "label": label, "from": old.get(k), "to": vals.get(k)}
             if k == "starting_capital" and vals[k] == old[k]:
-                ch["note"] = f"settings.json is corrected from ₹{fv[k]:,} to match the algo's account"
+                ch["note"] = f"settings.json is corrected from ₹{file_vals[k]:,} to match the algo's account"
             changes.append(ch)
-    return {"ok": not errs, "errors": errs, "warnings": warns, "confirm": confirms, "changes": changes,
-            "values": vals, "live": cur["mode"] == "live"}
+    return changes
+
+
+def _show(v):
+    """A setting's value as the change log shows it."""
+    if isinstance(v, bool):
+        return "on" if v else "off"
+    if isinstance(v, list):
+        return ", ".join(v)
+    if isinstance(v, (int, float)):
+        return f"{v:,}"
+    return "off" if v is None else str(v)
 
 
 def save(new, confirmed=False, confirm_text=""):
@@ -326,8 +379,6 @@ def save(new, confirmed=False, confirm_text=""):
     if cap and store.get_meta("starting_capital") is not None:
         store.adjust_capital(res["values"]["starting_capital"])
 
-    def fmt(v):
-        return ("on" if v else "off") if isinstance(v, bool) else ", ".join(v) if isinstance(v, list) else f"{v:,}" if isinstance(v, (int, float)) else "off" if v is None else str(v)
-    summary = "; ".join(f"{c['label']} {fmt(c['from']) or '—'} → {fmt(c['to']) or '—'}" for c in res["changes"])
+    summary = "; ".join(f"{c['label']} {_show(c['from']) or '—'} → {_show(c['to']) or '—'}" for c in res["changes"])
     store.log("Settings changed from dashboard: " + summary)
     return {**res, "saved": True, "message": "Saved. Applies at the next scan (within 5 minutes).", "summary": summary}

@@ -18,6 +18,14 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.13.1] - 2026-12-18
+### Changed
+- **Readability pass, no change in behaviour.** The 142-line scan in `runner.py` is now eight named steps: pick the broker, check sells, find signals, decide whether to buy, check money, place buys. The backtest, the Kite health check and the settings checker are split the same way. The dashboard's longest lines are broken up.
+- **How "no change" was checked:** full scans in 17 situations on real past prices (paper, live, paused, watch-only, no slots, no money, daily cap, refused and unfilled orders), the backtest in four setups, the settings checker on 112 proposed changes, the health check in 7 situations, and every dashboard screen. Each gave the same result before and after.
+
+### Fixed
+- **Positions tab with no positions** showed the text `${smaLbl()}` instead of the SMA lengths.
+
 ## [1.13.0] - 2026-12-17
 ### Added
 - **Exit today's trades.** A red button that pauses trading, then sells everything the algo bought today. Older positions, protected holdings and your own shares are kept. It shows the list before selling and the result for each stock afterwards. Also `engine.cli exit-today`. See [Runbook](../runbook/RUNBOOK.md#exit-todays-trades-kill-switch-that-sells).
