@@ -164,7 +164,7 @@ The algo sells a position at the first of these that happens:
 | **Mid cap** | Nifty Midcap 150 | **9.98%** |
 | **Small cap** | Nifty Smallcap 250, and any stock outside these lists | **19.98%** |
 
-- **How size is decided:** NSE's index lists rank companies by market capitalisation, in line with SEBI/AMFI categories. Top 100 = large, next 150 = mid, next 250 = small. The algo uses all three lists, whatever you choose to scan. They're downloaded from niftyindices.com and refreshed weekly.
+- **How size is decided:** NSE's index lists rank companies by market capitalisation, in line with SEBI/AMFI categories. Top 100 = large, next 150 = mid, next 250 = small. The algo uses all three lists, whatever you choose to scan. They're downloaded from niftyindices.com and refreshed weekly. If one list fails to download, its last good copy is kept and the download is tried again an hour later.
 - **The size is fixed when the stock is bought** and stored with the position, so a later index change doesn't move the target. Positions bought before v1.7 got their size at the first scan after the update.
 - **"Buy price"** is the average fill price, the same number as *Avg* on the Positions tab. Example: a mid-cap stock bought at ₹1,000 sells at ₹1,099.80, or earlier if it reaches its 52-week high first.
 - The targets can be changed (or switched off with a blank) on the dashboard's **Settings** tab, or in `settings.json` → `exit.profit_target_pct`.

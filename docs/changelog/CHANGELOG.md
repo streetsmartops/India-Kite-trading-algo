@@ -18,6 +18,11 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.14.1] - 2026-12-20
+### Fixed
+- **A partial index-list download was kept for a week.** If one NSE list (e.g. Midcap 150) failed to download during the weekly refresh, all its stocks counted as small-cap (19.98% profit target instead of 9.98%) until the next refresh. Now the last good list is kept for that size, and the download is retried an hour later. Positions keep the size they were bought with, as before.
+- 2 tests (33 in all).
+
 ## [1.14.0] - 2026-12-20
 ### Added
 - **Stop-loss on the Settings tab.** A **Stop-loss %** field (0.5–90) with a **No stop-loss** tick-box, ticked (off) by default.
