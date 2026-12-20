@@ -18,6 +18,11 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.15.1] - 2026-12-20
+### Changed
+- **Kill switch renamed "Exit all trades except Protected (N)"**, on the top button, its dialog and the Positions sub-tab, so the name says protected stocks are kept. What it sells is unchanged.
+- **N now counts only the stocks it would sell.** Protected stocks are no longer counted.
+
 ## [1.15.0] - 2026-12-20
 ### Added
 - **Exit all trades (kill switch).** A new red **Exit all trades · kill switch** sub-tab on the Positions tab, next to **Open positions**. It pauses trading, then sells **every** position the algo holds, whenever it was bought.

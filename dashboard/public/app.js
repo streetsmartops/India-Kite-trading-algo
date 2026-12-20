@@ -109,8 +109,8 @@ async function loadState() {
   xb.hidden = !x;
   if (x) {
     xb.disabled = x.running || !x.count;
-    xb.textContent = x.running ? 'Exiting…' : `Exit all trades${x.count ? ` (${x.count})` : ''}`;
-    xb.title = x.count ? 'Pause trading and sell every position the algo holds, except protected stocks' : 'The algo holds no positions';
+    xb.textContent = x.running ? 'Exiting…' : `Exit all trades except Protected${x.count ? ` (${x.count})` : ''}`;
+    xb.title = x.count ? 'Pause trading and sell every position the algo holds, except protected stocks' : 'The algo holds nothing it can sell (protected stocks are never sold)';
   }
   $('#btnLogin').style.display = S.kite.loggedIn ? 'none' : '';
   $('#tiles').innerHTML = [
@@ -295,7 +295,7 @@ $('#btnExit').onclick = async () => {
     wireClose(); await loadState(); load(cur());
   };
 };
-// ---------- kill switch: pause, then sell EVERYTHING the algo holds (Positions → Exit all trades)
+// ---------- kill switch: pause, then sell EVERYTHING the algo holds (Positions → Exit all trades except Protected)
 document.querySelectorAll('#posTabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('#posTabs button').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('#positions .sub').forEach(x => x.classList.toggle('on', x.id === b.dataset.sub));

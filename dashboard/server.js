@@ -98,12 +98,15 @@ function state() {
   const realized = q("SELECT COALESCE(SUM(pnl),0) v FROM orders WHERE side='SELL' AND status='COMPLETE'")[0]?.v || 0;
   const sells = q("SELECT pnl FROM orders WHERE side='SELL' AND status='COMPLETE'");
   const start = Number(m.starting_capital || c.starting_capital);
+  const prot = new Set((c.protected_symbols || []).map(s => String(s).trim().toUpperCase()));
+  const sellable = pos.filter(p => !prot.has(String(p.symbol).toUpperCase())).length;
   let version = '';
   try { version = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim(); } catch {}
   return {
     version, config: c, meta: m, market: marketStatus(), kite: { ...tokenStatus(), apiKeyConfigured: envHasKey() },
-    exitToday: { count: pos.length, running: exiting },  // the top button now sells every position (protected skipped)
-    exitAll: { count: pos.length, running: exiting },
+    // N on the kill-switch buttons: positions that would be sold (protected stocks are never sold)
+    exitToday: { count: sellable, running: exiting },
+    exitAll: { count: sellable, running: exiting },
     paused: fs.existsSync(path.join(DATA, 'PAUSED')), busy: running,
     kpi: { start, cash, invested, marketValue: mv, equity: cash + mv, unrealized: mv - invested, realized,
            returnPct: ((cash + mv) / start - 1) * 100, openPositions: pos.length,
