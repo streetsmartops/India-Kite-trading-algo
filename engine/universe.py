@@ -7,6 +7,7 @@ protected_symbols is removed from the universe (never bought, never sold).
 import csv
 import io
 import json
+import os
 import time
 
 import requests
@@ -92,19 +93,25 @@ def cap_classes(refresh_days=7):
     f = UDIR / "cap_classes.json"
     if f.exists() and time.time() - f.stat().st_mtime < refresh_days * 86400:
         return json.loads(f.read_text())
-    out = {}
+    old = json.loads(f.read_text()) if f.exists() else {}
+    out, failed = {}, []
     for idx, cls in CAP_LISTS:
         try:
-            rows = _fetch_index(idx)
+            rows = [r["Symbol"] for r in _fetch_index(idx) if r.get("Symbol")]
         except Exception:
-            continue
-        for r in rows:
-            if r.get("Symbol"):
-                out.setdefault(r["Symbol"], cls)
-    if out:
-        f.write_text(json.dumps(out, indent=0, sort_keys=True))
-    elif f.exists():
-        return json.loads(f.read_text())
+            rows = []
+        if not rows:
+            # Keep the last good list for this size class rather than calling all its stocks small-cap.
+            failed.append(cls)
+            rows = [s for s, c in old.items() if c == cls]
+        for sym in rows:
+            out.setdefault(sym, cls)
+    if not out:
+        return old
+    f.write_text(json.dumps(out, indent=0, sort_keys=True))
+    if failed:  # a partial download: try again in an hour instead of keeping it for refresh_days
+        retry = time.time() - refresh_days * 86400 + 3600
+        os.utime(f, (retry, retry))
     return out
 
 
