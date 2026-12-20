@@ -10,6 +10,7 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your **Mac,
 - **Feature flags:** lock or unlock dashboard editing of crossover settings, universe, protected holdings, max positions and capital, and the **Reset app** button (off by default).
 - **Reset app:** one button archives all trades and starts fresh with the algo capital, e.g. before going live.
 - **Exit today's trades:** a red kill-switch button that pauses trading and sells everything the algo bought today ([how it works](docs/runbook/RUNBOOK.md#exit-todays-trades-kill-switch-that-sells)).
+- **Exit all trades:** under Positions, a second kill switch that pauses trading and sells every position the algo holds, after you type EXIT ALL ([how it works](docs/runbook/RUNBOOK.md#exit-all-trades-kill-switch-that-sells-everything)).
 - **Protected holdings:** stocks you list are never bought or sold.
 - **Paper trading by default.**
 

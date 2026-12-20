@@ -18,6 +18,15 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.15.0] - 2026-12-20
+### Added
+- **Exit all trades (kill switch).** A new red **Exit all trades · kill switch** sub-tab on the Positions tab, next to **Open positions**. It pauses trading, then sells **every** position the algo holds, whenever it was bought.
+  - It lists each stock with its buy date, quantity and P&L first, and the button stays locked until you type **EXIT ALL**.
+  - Protected holdings and shares you bought yourself are never sold. In live mode each sale is capped at what Kite shows in your account: holdings (including T1) plus today's positions.
+  - The same limit-order retries, order lock and stay-paused behaviour as **Exit today's trades**, which is unchanged.
+  - Terminal: `PY exit-all` and `PY exit-all-preview`.
+- 10 tests (43 in all).
+
 ## [1.14.1] - 2026-12-20
 ### Fixed
 - **A partial index-list download was kept for a week.** If one NSE list (e.g. Midcap 150) failed to download during the weekly refresh, all its stocks counted as small-cap (19.98% profit target instead of 9.98%) until the next refresh. Now the last good list is kept for that size, and the download is retried an hour later. Positions keep the size they were bought with, as before.

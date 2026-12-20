@@ -103,6 +103,7 @@ function state() {
   return {
     version, config: c, meta: m, market: marketStatus(), kite: { ...tokenStatus(), apiKeyConfigured: envHasKey() },
     exitToday: { count: pos.filter(p => p.entry_date === marketStatus().ist.slice(0, 10)).length, running: exiting },
+    exitAll: { count: pos.length, running: exiting },
     paused: fs.existsSync(path.join(DATA, 'PAUSED')), busy: running,
     kpi: { start, cash, invested, marketValue: mv, equity: cash + mv, unrealized: mv - invested, realized,
            returnPct: ((cash + mv) / start - 1) * 100, openPositions: pos.length,
@@ -147,18 +148,19 @@ http.createServer(async (req, res) => {
       const r = await runPyIn(['reset'], JSON.stringify({ confirm_text: String(body.confirm_text || '') }));
       try { return send(res, 200, lastJson(r.out)); } catch { return send(res, 500, { ok: false, errors: [r.out.slice(-500)] }); }
     }
-    if (p === '/api/exit-today' && req.method === 'GET') {
-      const r = await runPyFree(['exit-today-preview']);
+    const exitCmd = { '/api/exit-today': 'exit-today', '/api/exit-all': 'exit-all' }[p];  // same rules; "all" also sells older positions
+    if (exitCmd && req.method === 'GET') {
+      const r = await runPyFree([exitCmd + '-preview']);
       try { return send(res, 200, lastJson(r.out)); } catch { return send(res, 500, { error: r.out.slice(-500) }); }
     }
-    if (p === '/api/exit-today' && req.method === 'POST') {
+    if (exitCmd && req.method === 'POST') {
       if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'JSON only' });
       let body;
       try { body = JSON.parse(await readBody(req)); } catch { return send(res, 400, { error: 'bad JSON' }); }
       if (exiting) return send(res, 409, { ok: false, errors: ['An exit is already running.'] });
       exiting = true;
       try {
-        const r = await runPyIn(['exit-today'], JSON.stringify({ confirm_text: String(body.confirm_text || '') }));
+        const r = await runPyIn([exitCmd], JSON.stringify({ confirm_text: String(body.confirm_text || '') }));
         try { return send(res, 200, lastJson(r.out)); } catch { return send(res, 500, { ok: false, errors: [r.out.slice(-500)] }); }
       } finally { exiting = false; }
     }

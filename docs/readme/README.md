@@ -105,7 +105,8 @@ Every signal and every check result is shown in the dashboard's **Signals** tab.
 - **Protected holdings.** These are removed from the universe **and** refused at the order layer, for BUY and SELL.
 - **The algo only sells what it bought.** Positions are tracked in its own database.
 - **Guards:** a Pause kill switch, max 10 orders/day, a per-order value cap, limit orders only, and unfilled orders cancelled after 60 s.
-- **Exit today's trades:** one button pauses trading and sells everything the algo bought today. Older positions and protected holdings are kept. See [Runbook](../runbook/RUNBOOK.md#exit-todays-trades-kill-switch-that-sells).
+- **Exit today's trades:** one button pauses trading and sells everything the algo bought today. Older positions and protected holdings are kept.
+- **Exit all trades:** a sub-tab under Positions that pauses trading and sells every position the algo holds, after you type EXIT ALL. Protected holdings and your own shares are kept. See [Runbook](../runbook/RUNBOOK.md#exit-todays-trades-kill-switch-that-sells).
 - **Margin check:** no new buys when the money is used up. That means the algo's cash in paper mode, and the smaller of the algo's cash and your free Kite margin in live mode, minus an optional `margin_reserve`. If Kite's margin can't be read, it doesn't buy. Sells always continue.
 
 ## Settings: where to change things
