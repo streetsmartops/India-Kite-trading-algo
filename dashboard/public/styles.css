@@ -101,3 +101,4 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--chip)}
 .dlg::backdrop{background:rgba(0,0,0,.45)}.dlg h2{font-size:16px;margin-bottom:10px}.dlg ul{margin:12px 0 4px;padding-left:18px;font-size:13px}.dlg li{margin:4px 0}
 .dlg .reset-row{justify-content:flex-end}.actions{flex-wrap:wrap}
 .chk-inline{font-weight:400;color:var(--text-secondary);margin-left:8px;white-space:nowrap}.chk-inline input{width:auto;margin:0 4px 0 0;vertical-align:-2px}
+.subtabs{display:flex;gap:4px;margin:0 0 12px;border-bottom:1px solid var(--line)}.subtabs button{border:0;background:none;border-radius:0;padding:8px 12px;color:var(--text-secondary);border-bottom:2px solid transparent}.subtabs button.on{color:var(--text-primary);border-bottom-color:var(--accent)}.subtabs button.bad-tab.on{border-bottom-color:var(--bad)}.sub{display:none}.sub.on{display:block}

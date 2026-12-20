@@ -1,10 +1,15 @@
-"""Exit today's trades: pause trading, then sell every stock the algo bought today.
+"""Kill switches: pause trading, then sell what the algo holds.
 
-Only positions the algo opened today are sold. Older positions, protected holdings and shares you
-bought yourself are left alone: in live mode the quantity is also checked against today's positions
-in Kite, so if you already sold some by hand it never sells more than is left.
+- Exit today's trades (scope "today"): only positions the algo opened today. The quantity is checked
+  against today's positions in Kite.
+- Exit all trades (scope "all"): every position the algo holds, whenever it was bought. The quantity is
+  checked against your Kite holdings plus today's positions.
 
-Trading stays paused afterwards until you click Resume. The daily order cap does not apply to this exit.
+Protected holdings and shares you bought yourself are never sold: in live mode each sale is capped at the
+smaller of what the algo bought and what Kite shows, so if you already sold some by hand it never sells
+more than is left.
+
+Trading stays paused afterwards until you click Resume. The daily order cap does not apply to these exits.
 """
 import secrets
 import time
@@ -17,6 +22,9 @@ from .lock import Busy, order_lock
 from .market_hours import is_market_open, now_ist
 
 REASON = "EXIT TODAY (kill switch)"
+REASONS = {"today": REASON, "all": "EXIT ALL (kill switch)"}
+CONFIRM = {"today": "EXIT", "all": "EXIT ALL"}
+NAMES = {"today": "Exit today", "all": "Exit all"}
 EXIT_TAG = TAG + "x"
 LIMITS_PCT = (0.5, 1.0, 2.0)  # each try may sell this far below the last price
 FILL_WAIT = 20                # seconds to wait for fills in each try
@@ -29,12 +37,12 @@ def _bought_mode(sym):
     return r["mode"] if r else None
 
 
-def _split(cfg):
-    """(positions to sell, [symbol + why it is left alone], number of older positions)"""
+def _split(cfg, scope="today"):
+    """(positions to sell, [symbol + why it is left alone], number of older positions kept)"""
     today, prot = now_ist().date().isoformat(), protected_symbols(cfg)
     sell, skip, older = [], [], 0
     for p in store.positions():
-        if p["entry_date"] != today:
+        if scope == "today" and p["entry_date"] != today:
             older += 1
         elif p["symbol"].upper() in prot:
             skip.append({"symbol": p["symbol"], "why": "protected holding, never sold"})
@@ -46,12 +54,13 @@ def _split(cfg):
     return sell, skip, older
 
 
-def preview():
+def preview(scope="today"):
     cfg = load_config()
-    sell, skip, older = _split(cfg)
+    sell, skip, older = _split(cfg, scope)
     blockers = []
     if not sell:
-        blockers.append("The algo has bought nothing today that is still held.")
+        blockers.append("The algo has bought nothing today that is still held." if scope == "today"
+                        else "The algo holds no positions it can sell.")
     elif cfg["mode"] == "live":
         if not live_enabled(cfg):
             blockers.append("KITE_LIVE_CONFIRM is not set in .env, so the app may not place real orders. Sell in Kite instead.")
@@ -60,48 +69,54 @@ def preview():
         if not is_market_open():
             blockers.append("The market is closed (09:15-15:30 IST on trading days). Nothing can be sold now.")
     return {"allowed": not blockers, "blockers": blockers, "mode": cfg["mode"], "older": older, "skip": skip,
-            "paused": KILL_SWITCH.exists(),
-            "sell": [{"symbol": p["symbol"], "qty": p["qty"], "avg_price": p["avg_price"],
+            "paused": KILL_SWITCH.exists(), "scope": scope,
+            "sell": [{"symbol": p["symbol"], "qty": p["qty"], "avg_price": p["avg_price"], "entry_date": p["entry_date"],
                       "last_price": p["last_price"] or p["avg_price"]} for p in sell]}
 
 
-def exit_today(confirm_text=""):
-    if str(confirm_text).strip().upper() != "EXIT":
-        return {"ok": False, "errors": ["Type EXIT to confirm."]}
-    p = preview()
+def exit_today(confirm_text="", scope="today"):
+    if str(confirm_text).strip().upper() != CONFIRM[scope]:
+        return {"ok": False, "errors": [f"Type {CONFIRM[scope]} to confirm."]}
+    p = preview(scope)
     if not p["allowed"]:
         return {"ok": False, "errors": p["blockers"]}
     KILL_SWITCH.touch()  # first: the engine sends nothing new from here on
-    store.log(f"EXIT TODAY started by user: trading PAUSED, selling {len(p['sell'])} stock(s) bought today.", "WARN")
+    what = "bought today" if scope == "today" else "the algo holds"
+    store.log(f"{NAMES[scope].upper()} started by user: trading PAUSED, selling {len(p['sell'])} stock(s) {what}.", "WARN")
     rows = []
     try:
         with order_lock(wait=90):  # let an order already in progress finish and be recorded
             cfg = load_config()
-            sell, _, _ = _split(cfg)  # read again: that order may have been one more buy
+            sell, _, _ = _split(cfg, scope)  # read again: that order may have been one more buy
             src = get_source(cfg)
             if cfg["mode"] != "live":
-                _paper(src, sell, rows)
+                _paper(src, sell, rows, REASONS[scope])
             elif isinstance(src, KiteData):
-                _live(src, sell, rows)
+                _live(src, sell, rows, scope)
             else:
                 raise RuntimeError("no Kite connection")
     except Busy:
-        return _done(rows, "Another order is still in progress, so nothing was sold. Click Exit again in a minute.")
+        return _done(rows, "Another order is still in progress, so nothing was sold. Click Exit again in a minute.", scope)
     except Exception as e:
-        return _done(rows, f"Exit stopped early: {e}. Check Kite, then click Exit again to sell what is left.")
-    return _done(rows)
+        return _done(rows, f"Exit stopped early: {e}. Check Kite, then click Exit again to sell what is left.", scope)
+    return _done(rows, scope=scope)
 
 
-def _done(rows, error=None):
+def exit_all(confirm_text=""):
+    """Sell every position the algo holds (protected holdings and your own shares excepted)."""
+    return exit_today(confirm_text, scope="all")
+
+
+def _done(rows, error=None, scope="today"):
     sold = sum(1 for r in rows if r["sold"] and r["sold"] >= r["qty"])
     ok = not error and sold == len(rows)
-    msg = f"Exit today: {sold} of {len(rows)} stock(s) fully sold. Trading is PAUSED until you click Resume."
+    msg = f"{NAMES[scope]}: {sold} of {len(rows)} stock(s) fully sold. Trading is PAUSED until you click Resume."
     if error:
         msg = f"{error} Trading is PAUSED until you click Resume."
     store.log(msg + "".join(f" {r['symbol']}: {r['why']}." for r in rows if r.get("why")), "INFO" if ok else "ERROR")
     store.snapshot_equity()
     from .runner import notify
-    notify("Kite SMA Algo: exit today", msg)
+    notify(f"Kite SMA Algo: {NAMES[scope].lower()}", msg)
     return {"ok": ok, "message": msg, "errors": [error] if error else [], "rows": rows, "paused": True}
 
 
@@ -109,7 +124,7 @@ def _row(p):
     return {"symbol": p["symbol"], "qty": p["qty"], "sold": 0, "value": 0.0, "why": ""}
 
 
-def _paper(src, sell, rows):
+def _paper(src, sell, rows, reason=REASON):
     ltps = src.ltp([p["symbol"] for p in sell])
     for p in sell:
         r = _row(p)
@@ -117,7 +132,7 @@ def _paper(src, sell, rows):
         guard(p["symbol"], "SELL")
         px = ltps.get(p["symbol"]) or p["last_price"]
         fill = round(px * 0.9995, 2)
-        _book_fill("paper", p["symbol"], "SELL", p["qty"], px, fill, REASON, "PAPER")
+        _book_fill("paper", p["symbol"], "SELL", p["qty"], px, fill, reason, "PAPER")
         r.update(sold=p["qty"], value=round(fill * p["qty"], 2))
 
 
@@ -135,17 +150,32 @@ def _recorded():
         return {r["broker_order_id"] for r in c.execute("SELECT broker_order_id FROM orders WHERE status='COMPLETE'")}
 
 
-def _book(o, px):
+def _book(o, px, reason=REASON):
     """Record whatever was filled. Returns the number of shares sold."""
     n = int(o.get("filled_quantity") or 0)
     if n:
         _book_fill("live", o["tradingsymbol"], "SELL", min(n, held_qty(o["tradingsymbol"])), px,
-                   float(o["average_price"]), REASON, o["order_id"])
+                   float(o["average_price"]), reason, o["order_id"])
     return n
 
 
-def _live(src, sell, rows):
-    k = src.kite
+def _in_kite(k, scope):
+    """Shares Kite shows you can sell, by symbol. Today: today's CNC positions only. All: your holdings
+    (settled + T1) plus today's CNC positions (today's buys add, today's sells subtract)."""
+    have = {}
+    for x in k.positions()["day"]:
+        if x["exchange"] == "NSE" and x["product"] == k.PRODUCT_CNC:
+            have[x["tradingsymbol"]] = x["quantity"]
+    if scope == "all":
+        for h in k.holdings():
+            if h.get("exchange", "NSE") in ("NSE", "BSE"):
+                s = h["tradingsymbol"]
+                have[s] = have.get(s, 0) + int(h.get("quantity") or 0) + int(h.get("t1_quantity") or 0)
+    return have
+
+
+def _live(src, sell, rows, scope="today"):
+    k, reason = src.kite, REASONS[scope]
     before = _orders(k)
     if before is None:
         raise RuntimeError("Kite did not return today's orders")
@@ -155,11 +185,8 @@ def _live(src, sell, rows):
         if str(o.get("tag") or "").startswith(EXIT_TAG) and oid not in done and held_qty(o["tradingsymbol"]):
             if o["status"] not in FINAL:
                 raise RuntimeError(f"an earlier exit order for {o['tradingsymbol']} is still open in Kite")
-            _book(o, o.get("price"))
-    day = {}
-    for x in k.positions()["day"]:
-        if x["exchange"] == "NSE" and x["product"] == k.PRODUCT_CNC:
-            day[x["tradingsymbol"]] = x["quantity"]
+            _book(o, o.get("price"), reason)
+    day = _in_kite(k, scope)
 
     left = {}
     for p in sell:
@@ -171,7 +198,8 @@ def _live(src, sell, rows):
             continue
         n = min(have, max(0, day.get(sym, 0)))
         if n < have:
-            r["why"] = f"Kite shows {n} of {have} share(s) left from today, so {have - n} not sold (sold by hand?)"
+            r["why"] = (f"Kite shows {n} of {have} share(s) left from today" if scope == "today"
+                        else f"Kite shows {n} of {have} share(s) in your account") + f", so {have - n} not sold (sold by hand?)"
         if n:
             left[sym] = {"qty": n, "row": r}
     ticks = {}
@@ -193,23 +221,23 @@ def _live(src, sell, rows):
                     ticks[sym] = None
             px = round_tick(ltp * (1 - pct / 100), ticks[sym] or tick_for(ltp), up=False)
             tag = f"{EXIT_TAG}{secrets.token_hex(5)}"  # unique, and within Kite's 20 characters
-            oid = _send(k, sym, x, px, tag)
+            oid = _send(k, sym, x, px, tag, reason)
             if oid:
                 sent[oid] = (sym, px)
             else:
                 del left[sym]
         _wait(k, sent, FILL_WAIT)
-        _settle(k, sent, left, last=attempt == len(LIMITS_PCT) - 1)
+        _settle(k, sent, left, last=attempt == len(LIMITS_PCT) - 1, reason=reason)
 
 
-def _send(k, sym, x, px, tag):
+def _send(k, sym, x, px, tag, reason=REASON):
     from kiteconnect import exceptions as kx
     try:
         return k.place_order(variety=k.VARIETY_REGULAR, exchange=k.EXCHANGE_NSE, tradingsymbol=sym,
                              transaction_type="SELL", quantity=x["qty"], product=k.PRODUCT_CNC,
                              order_type=k.ORDER_TYPE_LIMIT, price=px, validity=k.VALIDITY_DAY, tag=tag)
     except (kx.InputException, kx.OrderException, kx.PermissionException, kx.TokenException) as e:
-        _fail(sym, x, px, f"Kite refused the order: {e}")
+        _fail(sym, x, px, f"Kite refused the order: {e}", reason=reason)
     except Exception as e:  # no clear answer: the order may have gone through, so look for it by its tag
         for _ in range(5):
             time.sleep(1)
@@ -218,17 +246,17 @@ def _send(k, sym, x, px, tag):
                 oid = next((i for i, o in found.items() if o.get("tag") == tag and o["tradingsymbol"] == sym), None)
                 if oid:
                     return oid
-        _fail(sym, x, px, f"no clear answer from Kite ({e}) - CHECK KITE before trying again")
+        _fail(sym, x, px, f"no clear answer from Kite ({e}) - CHECK KITE before trying again", reason=reason)
     return None
 
 
-def _fail(sym, x, px, why, oid=""):
+def _fail(sym, x, px, why, oid="", reason=REASON):
     x["row"]["why"] = why
     with store.conn() as c:
         c.execute("""INSERT INTO orders(ts,mode,symbol,exchange,side,qty,price,status,broker_order_id,reason)
                      VALUES(?,?,?,?,?,?,?,?,?,?)""",
                   (now_ist().isoformat(timespec="seconds"), "live", sym, "NSE", "SELL", x["qty"], px, "REJECTED", oid,
-                   f"{REASON} | {why}"))
+                   f"{reason} | {why}"))
 
 
 def _wait(k, sent, seconds):
@@ -242,7 +270,7 @@ def _wait(k, sent, seconds):
     return seen
 
 
-def _settle(k, sent, left, last):
+def _settle(k, sent, left, last, reason=REASON):
     seen = _wait(k, sent, 0)
     for oid in sent:
         if seen.get(oid, {}).get("status") not in FINAL:
@@ -254,17 +282,17 @@ def _settle(k, sent, left, last):
     for oid, (sym, px) in sent.items():
         o, x = seen.get(oid, {}), left[sym]
         if o.get("status") not in FINAL:  # never retry while the first order might still fill
-            _fail(sym, x, px, "could not confirm the order's final state - CHECK KITE", oid)
+            _fail(sym, x, px, "could not confirm the order's final state - CHECK KITE", oid, reason)
             del left[sym]
             continue
-        n = _book(o, px)
+        n = _book(o, px, reason)
         x["qty"] -= n
         x["row"]["sold"] += n
         x["row"]["value"] = round(x["row"]["value"] + n * float(o.get("average_price") or 0), 2)
         if x["qty"] <= 0:
             del left[sym]
         elif o["status"] == "REJECTED":
-            _fail(sym, x, px, f"rejected: {o.get('status_message')}", oid)
+            _fail(sym, x, px, f"rejected: {o.get('status_message')}", oid, reason)
             del left[sym]
         elif last:
-            _fail(sym, x, px, f"no buyer within {LIMITS_PCT[-1]:g}% of the last price, {x['qty']} share(s) unsold", oid)
+            _fail(sym, x, px, f"no buyer within {LIMITS_PCT[-1]:g}% of the last price, {x['qty']} share(s) unsold", oid, reason)

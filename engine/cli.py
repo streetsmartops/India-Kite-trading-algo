@@ -11,6 +11,8 @@
   pause | resume     kill switch for new orders
   exit-today         pause, then sell everything the algo bought today (asks you to type EXIT)
   exit-today-preview JSON: what exit-today would sell, and anything blocking it
+  exit-all           pause, then sell EVERY position the algo holds (asks you to type EXIT ALL)
+  exit-all-preview   JSON: what exit-all would sell, and anything blocking it
   status             print state as JSON
   chart SYMBOL       JSON chart data for the Trading view
   settings           check settings.json for mistakes and show what the algo will use
@@ -100,20 +102,21 @@ def main(argv=None):
         res = rs.preview() if cmd == "reset-preview" else rs.reset(json.loads(sys.stdin.read() or "{}").get("confirm_text", ""))
         print(json.dumps(res, ensure_ascii=False))
         return
-    if cmd in ("exit-today-preview", "exit-today"):
+    if cmd in ("exit-today-preview", "exit-today", "exit-all-preview", "exit-all"):
         from . import exit_today as ex
-        if cmd == "exit-today-preview":
-            res = ex.preview()
+        scope = "all" if cmd.startswith("exit-all") else "today"
+        if cmd.endswith("-preview"):
+            res = ex.preview(scope)
         elif sys.stdin.isatty():
-            p = ex.preview()
+            p = ex.preview(scope)
             for b in p["blockers"]:
                 print("❌", b)
             if p["blockers"]:
                 sys.exit(1)
             print(f"{p['mode'].upper()}: sell", ", ".join(f"{x['qty']} {x['symbol']}" for x in p["sell"]))
-            res = ex.exit_today(input("Type EXIT to pause trading and sell these now: "))
+            res = ex.exit_today(input(f"Type {ex.CONFIRM[scope]} to pause trading and sell these now: "), scope)
         else:
-            res = ex.exit_today(json.loads(sys.stdin.read() or "{}").get("confirm_text", ""))
+            res = ex.exit_today(json.loads(sys.stdin.read() or "{}").get("confirm_text", ""), scope)
         print(json.dumps(res, ensure_ascii=False))
         return
     if cmd == "scan":
