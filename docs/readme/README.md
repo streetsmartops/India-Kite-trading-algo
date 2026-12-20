@@ -104,6 +104,7 @@ Every signal and every check result is shown in the dashboard's **Signals** tab.
 - **Paper by default.** Live needs both `"mode": "live"` in `settings.json` **and** `KITE_LIVE_CONFIRM=I_ACCEPT_LIVE_TRADING_RISK` in `.env`.
 - **Protected holdings.** These are removed from the universe **and** refused at the order layer, for BUY and SELL.
 - **The algo only sells what it bought.** Positions are tracked in its own database.
+- **Protected stocks tab:** Positions → Protected stocks lists your protected Kite holdings with day change, total P&L and days held, and an overview panel like the Overview tab. It only reads Kite.
 - **Guards:** a Pause kill switch, max 10 orders/day, a per-order value cap, limit orders only, and unfilled orders cancelled after 60 s.
 - **Exit all trades except Protected:** a red kill switch (top of every page, and a sub-tab under Positions) pauses trading and sells every position the algo holds. Protected stocks and shares you bought yourself are kept.
 - **Margin check:** no new buys when the money is used up. That means the algo's cash in paper mode, and the smaller of the algo's cash and your free Kite margin in live mode, minus an optional `margin_reserve`. If Kite's margin can't be read, it doesn't buy. Sells always continue.

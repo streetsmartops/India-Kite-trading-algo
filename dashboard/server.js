@@ -151,6 +151,17 @@ http.createServer(async (req, res) => {
       const r = await runPyIn(['reset'], JSON.stringify({ confirm_text: String(body.confirm_text || '') }));
       try { return send(res, 200, lastJson(r.out)); } catch { return send(res, 500, { ok: false, errors: [r.out.slice(-500)] }); }
     }
+    if (p === '/api/protected' && req.method === 'GET') {  // read-only: your protected stocks from Kite holdings
+      const r = await runPyFree(['protected']);
+      try { return send(res, 200, lastJson(r.out)); } catch { return send(res, 500, { error: r.out.slice(-500) }); }
+    }
+    if (p === '/api/protected/since' && req.method === 'POST') {
+      if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'JSON only' });
+      let body;
+      try { body = JSON.parse(await readBody(req)); } catch { return send(res, 400, { error: 'bad JSON' }); }
+      const r = await runPyIn(['protected-since'], JSON.stringify({ symbol: String(body.symbol || ''), date: String(body.date || '') }));
+      try { return send(res, 200, lastJson(r.out)); } catch { return send(res, 500, { ok: false, errors: [r.out.slice(-500)] }); }
+    }
     const exitCmd = { '/api/exit-today': 'exit-today', '/api/exit-all': 'exit-all' }[p];  // same rules; "all" also sells older positions
     if (exitCmd && req.method === 'GET') {
       const r = await runPyFree([exitCmd + '-preview']);

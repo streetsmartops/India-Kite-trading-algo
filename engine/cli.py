@@ -13,6 +13,8 @@
   exit-today-preview JSON: what exit-today would sell, and anything blocking it
   exit-all           pause, then sell EVERY position the algo holds (asks you to type EXIT ALL)
   exit-all-preview   JSON: what exit-all would sell, and anything blocking it
+  protected          JSON: your protected stocks from Kite holdings (read-only; Positions -> Protected stocks)
+  protected-since    set a protected stock's held-since date (JSON on stdin: {"symbol", "date"})
   status             print state as JSON
   chart SYMBOL       JSON chart data for the Trading view
   settings           check settings.json for mistakes and show what the algo will use
@@ -100,6 +102,15 @@ def main(argv=None):
     if cmd in ("reset-preview", "reset"):
         from . import reset as rs
         res = rs.preview() if cmd == "reset-preview" else rs.reset(json.loads(sys.stdin.read() or "{}").get("confirm_text", ""))
+        print(json.dumps(res, ensure_ascii=False))
+        return
+    if cmd in ("protected", "protected-since"):
+        from . import protected as pr
+        if cmd == "protected":
+            res = pr.read()
+        else:
+            body = json.loads(sys.stdin.read() or "{}")
+            res = pr.set_since(body.get("symbol"), body.get("date"))
         print(json.dumps(res, ensure_ascii=False))
         return
     if cmd in ("exit-today-preview", "exit-today", "exit-all-preview", "exit-all"):

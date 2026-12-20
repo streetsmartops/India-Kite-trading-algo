@@ -18,6 +18,15 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.16.0] - 2026-12-20
+### Added
+- **Protected stocks sub-tab** on the Positions tab, between **Open positions** and the kill switch. Read-only: it never places, changes or cancels an order.
+  - Lists each protected stock you hold in Kite with quantity, average and last price, **day change** (₹ and %), **total P&L** (₹ and %), and a total row.
+  - **Held since · days:** Kite doesn't report when you bought a stock, so you set the date once per stock and the tab counts the days held. Dates are saved in `data/protected_since.json`.
+  - **Right panel**, like the Overview tab: tiles for current value, invested, total P&L and day change, a chart of their total value (one point per day the tab reads Kite, with the invested amount as a dashed line), and each stock's share of the total.
+  - Reads your Kite holdings (settled and T1 shares) when Kite is logged in. Otherwise it shows the last read and its time. A protected stock you don't hold is flagged.
+- Engine commands `protected` and `protected-since`; dashboard routes `GET /api/protected` and `POST /api/protected/since`.
+
 ## [1.15.1] - 2026-12-20
 ### Changed
 - **Kill switch renamed "Exit all trades except Protected (N)"**, on the top button, its dialog and the Positions sub-tab, so the name says protected stocks are kept. What it sells is unchanged.

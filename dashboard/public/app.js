@@ -20,7 +20,7 @@ document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
 });
 
 // ---------- line chart with crosshair tooltip (single series → no legend; the card title names it)
-function lineChart(el, pts, { baseline } = {}) {
+function lineChart(el, pts, { baseline, baseLabel = 'start' } = {}) {
   if (!pts.length) { el.innerHTML = '<div class="empty">No data yet — run a scan or the test run.</div>'; return; }
   const W = el.clientWidth || 800, H = el.clientHeight || 260, m = { l: 64, r: 16, t: 12, b: 26 };
   const ys = pts.map(p => p.y).concat(baseline != null ? [baseline] : []);
@@ -33,7 +33,7 @@ function lineChart(el, pts, { baseline } = {}) {
     .map(i => `<text x="${X(i)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle'}">${esc(pts[i].x.slice(0, 10))}</text>`).join('');
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p.y).toFixed(1)}`).join('');
   const base = baseline != null ? `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(baseline)}" y2="${Y(baseline)}" stroke="var(--text-secondary)" stroke-dasharray="3 4" stroke-width="1"/>
-    <text x="${W - m.r}" y="${Y(baseline) - 5}" text-anchor="end">start ${inr(baseline)}</text>` : '';
+    <text x="${W - m.r}" y="${Y(baseline) - 5}" text-anchor="end">${baseLabel} ${inr(baseline)}</text>` : '';
   const last = pts[pts.length - 1];
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Equity over time"><g class="grid">${grid.join('')}</g>${base}
     <path d="${d}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
@@ -300,6 +300,7 @@ document.querySelectorAll('#posTabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('#posTabs button').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('#positions .sub').forEach(x => x.classList.toggle('on', x.id === b.dataset.sub));
   if (b.dataset.sub === 'posExit') loadExitAll();
+  if (b.dataset.sub === 'posProt') loadProtected();
 });
 $('#exitAllRefresh').onclick = () => loadExitAll();
 async function loadExitAll() {
@@ -338,6 +339,49 @@ async function loadExitAll() {
             <td class="n">${o.value ? inr(o.value) : '—'}</td><td>${esc(o.why)}</td></tr>`).join('') + '</table>' : '');
     await loadState();
   };
+}
+// ---------- Positions → Protected stocks: your own Kite holdings on the protected list (read-only)
+$('#protRefresh').onclick = () => loadProtected();
+const pctTxt = v => v == null ? '' : `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
+async function loadProtected() {
+  $('#protStatus').textContent = 'Reading your holdings from Kite…';
+  let d;
+  try { d = await get('/api/protected'); } catch (e) { d = { error: String(e), rows: [], totals: {}, history: [], protected: [] }; }
+  if (d.error && !d.rows) { $('#protStatus').textContent = d.error; return; }
+  const t = d.totals || {};
+  $('#protStatus').innerHTML = !d.protected.length ? 'No protected stocks yet: add them on the Settings tab.'
+    : d.live ? `Live from Kite · read ${esc((d.as_of || '').slice(11, 16))} IST`
+    : d.as_of ? `${d.logged_in ? esc(d.error || 'Kite did not answer') : 'Kite not logged in today'}: showing the last read, ${esc(d.as_of.slice(0, 16).replace('T', ' '))}`
+    : 'Log in to Kite to read your protected stocks.';
+  const missing = (d.not_held || []).map(s => `<div class="msg w"><b>${esc(s)}</b> is on your protected list but not in your Kite holdings.</div>`).join('');
+  $('#protTable').innerHTML = (!d.rows.length ? '<div class="empty">Nothing to show yet.</div>' :
+    `<div class="scroll"><table><tr><th>Stock</th><th class="n">Qty</th><th class="n">Avg</th><th class="n">Last</th><th class="n">Day change</th><th class="n">Total P&amp;L</th><th>Held since · days</th></tr>`
+    + d.rows.map(r => `<tr><td><b>${esc(r.symbol)}</b></td><td class="n">${r.qty}</td><td class="n">${r.avg_price.toFixed(2)}</td><td class="n">${r.last_price.toFixed(2)}</td>
+        <td class="n ${cls(r.day_change)}">${inr(r.day_change)}<br><small>${pctTxt(r.day_change_pct)}</small></td>
+        <td class="n ${cls(r.pnl)}">${inr(r.pnl)}<br><small>${pctTxt(r.pnl_pct)}</small></td>
+        <td><input type="date" data-sym="${esc(r.symbol)}" value="${esc(r.held_since || '')}" max="${new Date().toISOString().slice(0, 10)}" aria-label="${esc(r.symbol)} held since">
+          <br><small>${r.days_held == null ? '<span class="muted">set the date to count days</span>' : `<b>${r.days_held.toLocaleString('en-IN')}</b> days held`}</small></td></tr>`).join('')
+    + `<tr><td colspan="4"><b>${t.stocks} stock${t.stocks === 1 ? '' : 's'}</b></td><td class="n ${cls(t.day_change)}"><b>${inr(t.day_change)}</b><br><small>${pctTxt(t.day_change_pct)}</small></td>
+        <td class="n ${cls(t.pnl)}"><b>${inr(t.pnl)}</b><br><small>${pctTxt(t.pnl_pct)}</small></td><td></td></tr></table></div>`) + missing;
+  document.querySelectorAll('#protTable input[type=date]').forEach(inp => inp.onchange = async () => {
+    let r;
+    try { r = await postJson('/api/protected/since', { symbol: inp.dataset.sym, date: inp.value }); } catch (e) { r = { errors: [String(e)] }; }
+    toast(r.ok ? `✓ ${inp.dataset.sym}: held since ${r.held_since || 'cleared'}` : '⚠ ' + (r.errors || ['Not saved']).join(' '));
+    loadProtected();
+  });
+  $('#protTiles').innerHTML = [
+    tile('Current value', inr(t.value), `${t.stocks || 0} protected stock${t.stocks === 1 ? '' : 's'}`),
+    tile('Invested', inr(t.invested), 'at your average buy prices'),
+    tile('Total P&amp;L', inr(t.pnl), pctTxt(t.pnl_pct), cls(t.pnl)),
+    tile('Day change', inr(t.day_change), pctTxt(t.day_change_pct), cls(t.day_change)),
+  ].join('');
+  const hist = (d.history || []).map(h => ({ x: h.date, y: h.value }));
+  if (hist.length) lineChart($('#protChart'), hist, { baseline: t.invested || undefined, baseLabel: 'invested' });
+  else $('#protChart').innerHTML = '<div class="empty">Builds up from the first day this tab reads Kite.</div>';
+  $('#protAlloc').innerHTML = !d.rows.length || !t.value ? '<div class="empty">—</div>' : '<div class="alloc">' + d.rows.map(r => {
+    const w = r.value / t.value * 100;
+    return `<b>${esc(r.symbol)}</b><div class="track"><div class="bar" style="width:${w.toFixed(1)}%"></div></div><span class="n">${w.toFixed(1)}%</span>`;
+  }).join('') + '</div>';
 }
 async function kiteCheck(btn) {
   btn.disabled = true; const t = btn.textContent; btn.textContent = 'Testing…';

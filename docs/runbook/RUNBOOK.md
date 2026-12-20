@@ -114,7 +114,7 @@ The engine starts by itself at 09:10 on weekdays. Open the dashboard whenever yo
 |---|---|
 | **Overview** | Equity, return, cash, P&L, win rate, equity chart (hover for values), open positions, engine log |
 | **Trading view** | Chart per stock: close, SMA 6, SMA 30, bullish crossovers, the 52-week-high sell line, the profit-target line for held stocks, algo buys and sells, and the 9 checks (at signal time and on the latest candle). Type any symbol in the search box |
-| **Positions** | Each holding's size class (Large/Mid/Small), the price it sells at (the nearer of its profit target and its 52-week high) and its progress toward it |
+| **Positions** | **Open positions:** each holding's size class (Large/Mid/Small), the price it sells at (the nearer of its profit target and its 52-week high) and its progress toward it. **Protected stocks:** your protected holdings from Kite with day change, total P&L and days held, plus an overview panel (see below). **Exit all trades except Protected:** the kill switch |
 | **Signals** | Every crossover seen. Click a row to see all 9 verification checks |
 | **Orders** | Every paper/live order with fill, charges, P&L and reason |
 | **Weekly reports** | All weekly reports, plus a button to generate the current week's now |
@@ -126,6 +126,16 @@ Buttons:
 - **Run scan now** runs one cycle. In paper mode it ignores the entry time window; in live mode it respects it.
 - **Pause / Resume** is the kill switch for **new orders**. Positions are kept and prices are still tracked. It's the same as `PY pause` / `PY resume`, which create or delete `data/PAUSED`.
 - **Exit all trades except Protected** (top button, or Positions → Exit all trades except Protected) pauses trading **and sells every position the algo holds**, except protected stocks. See below.
+
+### Protected stocks (Positions sub-tab)
+
+Shows the stocks on your protected list that you hold in Kite. It only reads: it never places, changes or cancels an order.
+
+- **Left:** each stock's quantity, average and last price, **day change** and **total P&L** (₹ and %), and **Held since · days**. Kite doesn't report when you bought a stock, so pick the date once per stock and the tab counts the days. Clear the date to remove it.
+- **Right:** the same kind of overview as the Overview tab: current value, invested, total P&L and day change, a chart of their total value, and each stock's share.
+- **Where the numbers come from:** your Kite holdings, settled and T1 shares, read when you open the tab or click **Refresh**. When Kite isn't logged in, it shows the last read and its time.
+- **The value chart** gets one point per day the tab reads Kite, so it starts with a single point and builds up.
+- Its files are in `data/` (private, never committed): `protected_holdings.json` (last read), `protected_history.json` (daily values) and `protected_since.json` (your dates).
 
 ### Exit all trades except Protected (kill switch that sells)
 
@@ -383,6 +393,7 @@ PY pause | PY resume     # kill switch: no new orders, positions kept
 PY exit-today-preview    # same as exit-all-preview (kept for older scripts)
 PY exit-today            # same as exit-all, but asks you to type EXIT
 PY exit-all-preview      # what Exit all trades except Protected would sell, and anything blocking it (JSON)
+PY protected             # your protected stocks from Kite holdings, with day change and P&L (JSON, read-only)
 PY exit-all              # pause, then sell EVERY algo position (asks you to type EXIT ALL)
 PY reset-preview         # what a reset would archive, and anything blocking it (JSON)
 echo '{"confirm_text":"RESET"}' | PY reset   # archive trades and start fresh (needs features.allow_reset)
