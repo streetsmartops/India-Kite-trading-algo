@@ -1,4 +1,6 @@
 # India Kite Trading Algo — SMA 6/30 Crossover
+> ⚠️ This, one MUST try at one`s own risk, this is not an investment advice.
+
 
 **Version:** see [`VERSION`](VERSION) · [Changelog](docs/changelog/CHANGELOG.md)
 
@@ -13,7 +15,6 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your **Mac,
 - **Protected holdings:** stocks you list are never bought or sold. Positions → **Protected stocks** shows them from your Kite holdings with day change, total P&L, days held and an overview panel (read-only).
 - **Paper trading by default.**
 
-> ⚠️ This, one MUST try at one`s own risk, this is not an investment advice.
 
 ## Documentation
 
