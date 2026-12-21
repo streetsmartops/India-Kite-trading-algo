@@ -157,7 +157,7 @@ Until v1.15.0 the top button was **Exit today's trades** and sold only that day'
 | **Sold** | Every position the algo holds, from any day |
 | **Not sold** | Protected stocks (`protected_symbols`), and shares you bought yourself in Kite |
 | **Quantity** | At most what the algo bought, and at most what Kite shows in your account (holdings, including T1, plus today's positions). Shares you sold by hand are never sold twice |
-| **Price** | Limit orders 0.5% below the live price. What isn't sold in about 20 s is cancelled and retried at 1%, then 2%. Nothing is sold lower than that |
+| **Price** | Limit orders 0.5% below the live price. What isn't sold in about 20 s is cancelled and retried at 1%, then 2%. Nothing is sold lower than that. The price also never goes under the stock's lower circuit limit, because Kite rejects such orders |
 | **Daily order cap** | Doesn't apply to this exit |
 | **Afterwards** | Trading stays **paused** until you click **Resume** |
 | **After Resume** | The algo may buy again, because slots are free. It doesn't buy the same stock again on the same signal |

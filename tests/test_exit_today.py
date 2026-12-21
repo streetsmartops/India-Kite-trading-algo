@@ -23,6 +23,8 @@ class FakeKite:
 
     def __init__(self, day):
         self.day, self.book, self.prices = day, {}, {}
+        self.low = {}         # symbol -> lower circuit limit; orders under it are rejected
+        self.quote_fails = False
         self.hold = {}        # your Kite holdings: symbol -> (settled quantity, T1 quantity)
         self.script = {}      # symbol -> list of behaviours, one per order; the default is "fill"
         self.cancelled = []
@@ -38,6 +40,8 @@ class FakeKite:
             raise kx.InputException("not allowed")
         if what == "lost":
             raise ConnectionError("timeout")
+        if side == "SELL" and o["price"] < self.low.get(sym, 0):
+            what = "reject"
         oid = f"o{len(self.book) + 1}"
         fill = {"fill": qty, "timeout_but_filled": qty, "none": 0, "late": 0, "stuck": 0, "reject": 0}.get(what)
         if fill is None:
@@ -76,6 +80,12 @@ class FakeKite:
 
     def ltp(self, keys):
         return {k: {"last_price": self.prices.get(k[4:], 100.0)} for k in keys}
+
+    def quote(self, keys):
+        if self.quote_fails:
+            raise ConnectionError("timeout")
+        return {k: {"last_price": v["last_price"], "lower_circuit_limit": self.low.get(k[4:], 0)}
+                for k, v in self.ltp(keys).items()}
 
     def instruments(self, _):
         return []
@@ -173,6 +183,28 @@ class Live(Base):
         self.assertEqual([o["quantity"] for o in s], [10, 10, 7])
         self.assertEqual([o["price"] for o in s], [99.5, 99.0, 98.0])
         self.assertEqual(self.kite.day["AAA"], 0)
+
+    def test_price_never_goes_under_the_lower_circuit_limit(self):
+        self.bought("AAA"); self.kite.low["AAA"] = 99.8   # 0.5% below 100 would be rejected
+        self.assertTrue(ex.exit_today("EXIT")["ok"])
+        self.assertEqual([o["price"] for o in self.kite.sells("AAA")], [99.8])
+
+    def test_retries_stop_at_the_lower_circuit_limit(self):
+        self.bought("AAA"); self.kite.low["AAA"] = 98.7; self.kite.script["AAA"] = ["none", "none", "fill"]
+        self.assertTrue(ex.exit_today("EXIT")["ok"])
+        self.assertEqual([o["price"] for o in self.kite.sells("AAA")], [99.5, 99.0, 98.7])
+
+    def test_locked_at_lower_circuit_says_so(self):
+        self.bought("AAA"); self.bought("BBB")
+        self.kite.low["AAA"] = 100.0; self.kite.script["AAA"] = ["none"] * 3
+        r = ex.exit_today("EXIT")
+        self.assertEqual(self.held(), {"AAA": 10})
+        self.assertIn("no buyer at the lower circuit limit", {x["symbol"]: x["why"] for x in r["rows"]}["AAA"])
+
+    def test_still_sells_when_the_circuit_limit_cannot_be_read(self):
+        self.bought("AAA"); self.kite.quote_fails = True
+        self.assertTrue(ex.exit_today("EXIT")["ok"])
+        self.assertEqual([o["price"] for o in self.kite.sells("AAA")], [99.5])
 
     def test_order_that_fills_during_cancel_is_not_sold_twice(self):
         self.bought("AAA"); self.kite.script["AAA"] = ["late"]
