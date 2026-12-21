@@ -18,6 +18,13 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.16.1] - 2026-12-21
+### Fixed
+- **The kill switch no longer prices a sell order under the stock's lower circuit limit.** Kite rejects such orders ("order price is lower than the current lower circuit limit"), so a stock trading near its limit stayed unsold. Each try now reads the limit with the live price and stops there.
+  - If nobody buys at the limit, the result says so. A stock locked at its lower circuit still can't be sold until buyers return.
+  - If Kite doesn't return the limit, the exit goes ahead with the last price, as before.
+- 4 tests (71 in all).
+
 ## [1.16.0] - 2026-12-20
 ### Added
 - **Protected stocks sub-tab** on the Positions tab, between **Open positions** and the kill switch. Read-only: it never places, changes or cancels an order.

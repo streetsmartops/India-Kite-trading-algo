@@ -202,11 +202,11 @@ def _live(src, sell, rows, scope="today"):
     for attempt, pct in enumerate(LIMITS_PCT):
         if not left:
             break
-        ltps = src.ltp(sorted(left))
+        prices = _prices(src, sorted(left))
         sent = {}
         for sym, x in sorted(left.items()):
             guard(sym, "SELL")
-            ltp = ltps.get(sym)
+            ltp, low = prices.get(sym, (None, None))
             if not ltp:
                 x["row"]["why"] = "no live price from Kite"
                 continue
@@ -215,7 +215,8 @@ def _live(src, sell, rows, scope="today"):
                     ticks[sym] = src.tick_size(sym)
                 except Exception:
                     ticks[sym] = None
-            px = round_tick(ltp * (1 - pct / 100), ticks[sym] or tick_for(ltp), up=False)
+            px = _sell_price(ltp, low, pct, ticks[sym] or tick_for(ltp))
+            x["at_circuit"] = bool(low) and px <= low
             tag = f"{EXIT_TAG}{secrets.token_hex(5)}"  # unique, and within Kite's 20 characters
             oid = _send(k, sym, x, px, tag, reason)
             if oid:
@@ -224,6 +225,26 @@ def _live(src, sell, rows, scope="today"):
                 del left[sym]
         _wait(k, sent, FILL_WAIT)
         _settle(k, sent, left, last=attempt == len(LIMITS_PCT) - 1, reason=reason)
+
+
+def _prices(src, symbols):
+    """{symbol: (last price, lower circuit limit)}, both from one Kite quote. If the full quote fails,
+    fall back to last prices alone, so a missing limit never stops an exit."""
+    try:
+        q = src.kite.quote(["NSE:" + s for s in symbols])
+        out = {key.split(":", 1)[1]: (v.get("last_price"), v.get("lower_circuit_limit")) for key, v in q.items()}
+    except Exception:
+        out = {}
+    missing = [s for s in symbols if not out.get(s, (None,))[0]]
+    if missing:
+        out.update({s: (px, None) for s, px in src.ltp(missing).items()})
+    return out
+
+
+def _sell_price(ltp, low, pct, tick):
+    """pct below the last price, but never under the lower circuit limit: Kite rejects such orders."""
+    px = round_tick(ltp * (1 - pct / 100), tick, up=False)
+    return max(px, low) if low else px
 
 
 def _send(k, sym, x, px, tag, reason=REASON):
@@ -291,4 +312,5 @@ def _settle(k, sent, left, last, reason=REASON):
             _fail(sym, x, px, f"rejected: {o.get('status_message')}", oid, reason)
             del left[sym]
         elif last:
-            _fail(sym, x, px, f"no buyer within {LIMITS_PCT[-1]:g}% of the last price, {x['qty']} share(s) unsold", oid, reason)
+            where = "at the lower circuit limit" if x.get("at_circuit") else f"within {LIMITS_PCT[-1]:g}% of the last price"
+            _fail(sym, x, px, f"no buyer {where}, {x['qty']} share(s) unsold", oid, reason)
