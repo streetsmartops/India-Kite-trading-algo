@@ -14,6 +14,15 @@ def _week_bounds(d):
     return start, start + timedelta(days=6)
 
 
+def week_result(eq_start, cap_start, eq_end, cap_end):
+    """(capital added, profit, return %) for the week. Capital you add or withdraw is not profit, so it's
+    taken out of the change in equity. The return is on the starting equity plus any capital added."""
+    added = cap_end - cap_start
+    pnl = eq_end - eq_start - added
+    base = eq_start + max(added, 0)
+    return round(added, 2), round(pnl, 2), round(pnl / base * 100, 2) if base else 0
+
+
 def weekly_report(cfg, ref_date=None):
     d = ref_date or now_ist().date()
     ws, we = _week_bounds(d)
@@ -28,8 +37,13 @@ def weekly_report(cfg, ref_date=None):
     start_cap = float(store.get_meta("starting_capital", cfg["starting_capital"]))
     eq_week = [e for e in eq if ws.isoformat() <= e["ts"][:10] <= we.isoformat()]
     prev = [e for e in eq if e["ts"][:10] < ws.isoformat()]
-    eq_start = prev[-1]["equity"] if prev else (eq_week[0]["equity"] if eq_week else start_cap)
-    eq_end = eq_week[-1]["equity"] if eq_week else (eq[-1]["equity"] if eq else start_cap)
+    if prev:
+        eq_start, cap_start = prev[-1]["equity"], prev[-1]["capital"]
+    else:  # the first week starts from the capital put in
+        eq_start = cap_start = eq_week[0]["capital"] if eq_week else start_cap
+    last = eq_week[-1] if eq_week else prev[-1] if prev else {"equity": start_cap, "capital": start_cap}
+    eq_end, cap_end = last["equity"], last["capital"]
+    added, week_pnl, week_return = week_result(eq_start, cap_start, eq_end, cap_end)
     done = [o for o in orders if o["status"] == "COMPLETE"]
     realized = sum(o["pnl"] or 0 for o in done if o["side"] == "SELL")
     charges = sum(o["charges"] or 0 for o in done)
@@ -46,8 +60,8 @@ def weekly_report(cfg, ref_date=None):
         "week": yw, "from": ws.isoformat(), "to": we.isoformat(), "generated": now_ist().isoformat(timespec="minutes"),
         "mode": store.get_meta("mode", cfg["mode"]), "starting_capital": start_cap,
         "equity_start": round(eq_start, 2), "equity_end": round(eq_end, 2),
-        "week_return_pct": round((eq_end / eq_start - 1) * 100, 2) if eq_start else 0,
-        "total_return_pct": round((eq_end / start_cap - 1) * 100, 2),
+        "capital_added": added, "week_pnl": week_pnl, "week_return_pct": week_return,
+        "total_return_pct": round((eq_end / cap_end - 1) * 100, 2),
         "realized_week": round(realized, 2), "unrealized": round(unreal, 2), "charges_week": round(charges, 2),
         "buys": sum(1 for o in done if o["side"] == "BUY"), "sells": sum(1 for o in done if o["side"] == "SELL"),
         "failed_orders": sum(1 for o in orders if o["status"] != "COMPLETE"),
@@ -84,6 +98,8 @@ def _html(d):
              ("Unrealized", _inr(d["unrealized"])), ("Win rate (all-time)",
               f"{d['win_rate_all_time']}%" if d["win_rate_all_time"] is not None else "—")]
     t = "".join(f"<div class=tile><div class=k>{k}</div><div class=v>{v}</div></div>" for k, v in tiles)
+    added = d.get("capital_added") or 0
+    note = f" · {_inr(abs(added))} capital {'added' if added > 0 else 'withdrawn'}, not counted in the return" if added else ""
     return f"""<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Weekly Report {d['week']}</title><style>
 :root{{--bg:#f7f7f5;--card:#fff;--ink:#191919;--mut:#666;--line:#e6e6e3}}
@@ -96,7 +112,7 @@ table{{width:100%;border-collapse:collapse;background:var(--card);border:1px sol
 th,td{{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}} th{{color:var(--mut);font-weight:500}}
 .n{{text-align:right;font-variant-numeric:tabular-nums}} .r{{color:var(--mut);max-width:340px}}
 </style></head><body>
-<h1>Weekly report · {d['week']}</h1><div class=sub>{d['from']} → {d['to']} · mode <b>{d['mode'].upper()}</b> · generated {d['generated']}</div>
+<h1>Weekly report · {d['week']}</h1><div class=sub>{d['from']} → {d['to']} · mode <b>{d['mode'].upper()}</b> · generated {d['generated']}{note}</div>
 <div class=tiles>{t}</div>
 <h2>Signals</h2><div>{d['signals_verified']} verified · {d['signals_rejected']} rejected · top rejection reasons: {rej}</div>
 <h2>Orders this week ({d['buys']} buys, {d['sells']} sells, {d['failed_orders']} failed · charges {_inr(d['charges_week'])})</h2>

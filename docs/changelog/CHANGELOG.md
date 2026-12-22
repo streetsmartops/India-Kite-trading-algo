@@ -18,6 +18,14 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.16.2] - 2026-12-22
+### Fixed
+- **The weekly report no longer counts capital you add or withdraw as profit or loss.** Raising the algo capital mid-week used to show as a huge week return.
+  - Week return is now the week's profit divided by the starting equity plus any capital added that week. The report also says how much capital was added or withdrawn.
+  - Each equity point now stores the capital at that moment. Points saved earlier are filled in from the settings changes in the engine log.
+  - Reports already written keep their old figure until they are generated again.
+- 6 tests (77 in all).
+
 ## [1.16.1] - 2026-12-21
 ### Fixed
 - **The kill switch no longer prices a sell order under the stock's lower circuit limit.** Kite rejects such orders ("order price is lower than the current lower circuit limit"), so a stock trading near its limit stayed unsold. Each try now reads the limit with the live price and stops there.

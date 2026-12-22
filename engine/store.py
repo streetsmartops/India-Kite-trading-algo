@@ -1,6 +1,7 @@
 """SQLite state: positions, orders, signals, equity snapshots, heartbeat.
 The Node dashboard reads the same file (read-only)."""
 import json
+import re
 import sqlite3
 from contextlib import contextmanager
 
@@ -43,10 +44,27 @@ def init(starting_capital):
         c.execute("PRAGMA journal_mode=WAL")
         if "cap_class" not in {r["name"] for r in c.execute("PRAGMA table_info(positions)")}:
             c.execute("ALTER TABLE positions ADD COLUMN cap_class TEXT")  # large / mid / small, set at buy
+        if "capital" not in {r["name"] for r in c.execute("PRAGMA table_info(equity)")}:
+            c.execute("ALTER TABLE equity ADD COLUMN capital REAL")  # the algo's capital at that moment
+            _fill_capital(c)
         if not c.execute("SELECT 1 FROM meta WHERE key='cash'").fetchone():
             c.execute("INSERT INTO meta VALUES ('cash', ?)", (str(starting_capital),))
             c.execute("INSERT INTO meta VALUES ('starting_capital', ?)", (str(starting_capital),))
             c.execute("INSERT INTO meta VALUES ('inception', ?)", (now_ist().isoformat(),))
+
+
+def _fill_capital(c):
+    """Fill in the capital for equity points saved before the column existed. Each capital change made
+    in Settings is in the events log as "Algo capital 20,000 → 50,000"."""
+    row = c.execute("SELECT value FROM meta WHERE key='starting_capital'").fetchone()
+    if not row:
+        return
+    c.execute("UPDATE equity SET capital=?", (float(row["value"]),))
+    changes = c.execute("SELECT ts, msg FROM events WHERE msg LIKE '%Algo capital %→%' ORDER BY id DESC").fetchall()
+    for ch in changes:  # newest first: everything before each change had the older amount
+        m = re.search(r"Algo capital ([\d,.]+) → ", ch["msg"])
+        if m:
+            c.execute("UPDATE equity SET capital=? WHERE ts<?", (float(m[1].replace(",", "")), ch["ts"]))
 
 
 def get_meta(key, default=None):
@@ -120,8 +138,8 @@ def snapshot_equity():
     pos = positions()
     invested = sum(p["qty"] * p["avg_price"] for p in pos)
     mv = sum(p["qty"] * (p["last_price"] or p["avg_price"]) for p in pos)
-    c_ = cash()
+    c_, capital = cash(), float(get_meta("starting_capital", 0))
     with conn() as c:
-        c.execute("INSERT OR REPLACE INTO equity VALUES(?,?,?,?,?)",
-                  (now_ist().isoformat(timespec="minutes"), c_, invested, mv, c_ + mv))
+        c.execute("INSERT OR REPLACE INTO equity(ts,cash,invested,market_value,equity,capital) VALUES(?,?,?,?,?,?)",
+                  (now_ist().isoformat(timespec="minutes"), c_, invested, mv, c_ + mv, capital))
     return c_ + mv
