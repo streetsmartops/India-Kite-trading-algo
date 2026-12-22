@@ -117,7 +117,7 @@ The engine starts by itself at 09:10 on weekdays. Open the dashboard whenever yo
 | **Positions** | **Open positions:** each holding's size class (Large/Mid/Small), the price it sells at (the nearer of its profit target and its 52-week high) and its progress toward it. **Protected stocks:** your protected holdings from Kite with day change, total P&L and days held, plus an overview panel (see below). **Exit all trades except Protected:** the kill switch |
 | **Signals** | Every crossover seen. Click a row to see all 9 verification checks |
 | **Orders** | Every paper/live order with fill, charges, P&L and reason |
-| **Weekly reports** | All weekly reports, plus a button to generate the current week's now |
+| **Weekly reports** | All weekly reports, plus a button to generate the current week's now. Week return leaves out capital you add or withdraw |
 | **Test run** | Backtest equity curve, closed trades and open positions, the settings it used, and a **Re-run test run** button |
 | **Settings** | Change protected holdings, capital, limits, SMA lengths, sell targets, the optional stop-loss (with a **No stop-loss** tick-box) and index lists without editing files, lock them with feature flags, and **reset the app** to start fresh ([section 5.0](#50-change-settings-from-the-dashboard-easiest)) |
 | **Setup & help** | The active rules and the go-live steps |
