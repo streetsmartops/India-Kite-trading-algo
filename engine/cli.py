@@ -13,6 +13,8 @@
   exit-today-preview JSON: what exit-today would sell, and anything blocking it
   exit-all           pause, then sell EVERY position the algo holds (asks you to type EXIT ALL)
   exit-all-preview   JSON: what exit-all would sell, and anything blocking it
+  square-off-preview SYMBOL   JSON: one position, and anything that stops it being sold
+  square-off SYMBOL  sell ONE position in full, without pausing trading (asks you to type its symbol)
   protected          JSON: your protected stocks from Kite holdings (read-only; Positions -> Protected stocks)
   protected-since    set a protected stock's held-since date (JSON on stdin: {"symbol", "date"})
   status             print state as JSON
@@ -128,6 +130,21 @@ def main(argv=None):
             res = ex.exit_today(input(f"Type {ex.CONFIRM[scope]} to pause trading and sell these now: "), scope)
         else:
             res = ex.exit_today(json.loads(sys.stdin.read() or "{}").get("confirm_text", ""), scope)
+        print(json.dumps(res, ensure_ascii=False))
+        return
+    if cmd in ("square-off-preview", "square-off"):
+        from . import exit_today as ex
+        sym = a[1].strip().upper() if len(a) > 1 else ""
+        p = ex.square_off_preview(sym) if cmd.endswith("-preview") or sys.stdin.isatty() else None
+        if cmd.endswith("-preview"):
+            res = p
+        elif p:
+            if p["blockers"]:
+                sys.exit("\n".join("❌ " + b for b in p["blockers"]))
+            typed = input(f"{p['mode'].upper()}: sell all {p['sell'][0]['qty']} {sym}. Type {sym} to confirm: ")
+            res = ex.square_off(sym, typed.strip().upper() == sym)
+        else:
+            res = ex.square_off(sym, json.loads(sys.stdin.read() or "{}").get("confirmed"))
         print(json.dumps(res, ensure_ascii=False))
         return
     if cmd == "scan":

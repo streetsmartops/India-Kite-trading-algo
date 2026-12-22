@@ -59,7 +59,7 @@
   </section>
   <section id="positions" class="tab">
     <div class="subtabs" id="posTabs" role="tablist"><button type="button" data-sub="posOpen" class="on">Open positions</button><button type="button" data-sub="posProt">Protected stocks</button><button type="button" data-sub="posExit" class="bad-tab">Exit all trades except Protected · kill switch</button></div>
-    <div id="posOpen" class="sub on"><div class="card"><div class="card-h"><h2>Open positions</h2><span class="muted">Each sells automatically at its 52-week high or its size-class profit target, whichever comes first</span></div><div id="posFull"></div></div></div>
+    <div id="posOpen" class="sub on"><div class="card"><div class="card-h"><h2>Open positions</h2><span class="muted">Each sells automatically at its 52-week high or its size-class profit target, whichever comes first. To sell one yourself, pick it under <b>Square off</b>.</span><button type="button" class="danger" id="btnSquare" disabled>Square off</button></div><div id="posFull"></div></div></div>
     <div id="posProt" class="sub">
       <div class="prot-head"><span class="muted" id="protStatus">Open this tab to read your protected stocks from Kite.</span><button type="button" id="protRefresh">Refresh</button></div>
       <div class="prot-grid">
@@ -105,7 +105,7 @@
           <div class="fields">
             <label data-group="edit_capital">Algo capital (₹) <span class="lock"></span><input type="number" name="starting_capital" min="1000" step="1000"><small>Rupees the algo may use. Changing it adds or withdraws cash; open positions stay.</small></label>
             <label data-group="edit_max_positions">Max positions <span class="lock"></span><input type="number" name="max_positions" min="1" max="20" step="1"><small>Stocks held at the same time (1–20).</small></label>
-            <label>Max orders per day<input type="number" name="max_orders_per_day" min="1" max="50" step="1"><small>Buys + sells per day (1–50).</small></label>
+            <label>Max orders per day<input type="number" name="max_orders_per_day" min="1" max="50" step="1"><small>Buys + sells per day (1–50). Stocks you square off yourself don't count.</small></label>
             <label>Max order value (₹)<input type="number" name="max_order_value" min="500" step="500"><small>Upper limit for any single order.</small></label>
           </div></div>
         <div class="card"><div class="card-h"><h2>Strategy</h2><span class="muted">Buy when Fast SMA crosses above Slow SMA</span></div>
@@ -140,6 +140,7 @@
   </section>
 </main>
 <dialog id="exitDlg" class="dlg" aria-labelledby="exitTitle"><h2 id="exitTitle">Exit all trades except Protected (kill switch)</h2><div id="exitBody"></div></dialog>
+<dialog id="sqDlg" class="dlg" aria-labelledby="sqTitle"><h2 id="sqTitle">Square off</h2><div id="sqBody"></div></dialog>
 <div id="toast" class="toast"></div>
 <div id="tip" class="tip"></div>
 <script src="app.js"></script>

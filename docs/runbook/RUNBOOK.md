@@ -172,6 +172,23 @@ Good to know:
 - **Use Refresh** on the Positions sub-tab if the page has been open a while: the list is read when you open it.
 - From a terminal: `PY exit-all` (type `EXIT ALL`) or `PY exit-today` (type `EXIT`). Both sell the same.
 
+### Square off one stock
+
+Sell a single position yourself, without pausing the algo. **Positions → Open positions**:
+
+1. Pick the stock in the **Square off** column, then click **Square off SYMBOL**. Nothing is sold yet.
+2. Check the quantity and profit or loss, then click **Sell**. In live mode this sends a real order to Kite.
+
+| | What happens |
+|---|---|
+| **Sold** | All the algo's shares of that one stock, at the same prices and with the same safety checks as the kill switch. Protected stocks can't be picked |
+| **Afterwards** | Trading carries on. The next scan can use the free slot and the money. In live mode it can only spend what Kite shows as free margin, and Kite may not release the whole sale amount the same day |
+| **If trading is paused** | The stock is still sold, and trading stays paused |
+| **Buying it again** | Not on the same crossover, only on a new one |
+| **Max orders per day** | The sale doesn't count, and today's buy of that stock is taken off the count. If only part of it sold, the buy counts until the rest is squared off |
+
+From a terminal: `PY square-off SYMBOL` (asks you to type the symbol).
+
 ### What the app never sells
 
 - **Protected holdings** (`protected_symbols`, editable on the Settings tab): never bought or sold, by the scan, either kill switch or the Test run. The order code refuses them again right before anything is sent to Kite.
@@ -365,7 +382,7 @@ If you already own shares that the algo must **never buy or sell**, list them in
 | `execution.limit_buffer_pct` | `0.5` | Limit price = last price ± this % |
 | `execution.entry_window_ist` | `["09:20", "15:15"]` | When new buys are allowed. Sells can happen all session |
 | `execution.scan_interval_minutes` | `5` | Minutes between scans |
-| `execution.max_orders_per_day` | `10` | Safety cap. Buys count every order sent, rejected ones included; sells count accepted orders only |
+| `execution.max_orders_per_day` | `10` | Safety cap. Buys count every order sent, rejected ones included; sells count accepted orders only. Stocks you square off yourself are left out |
 | `execution.max_order_value` | `15000` | Safety cap per order, in ₹ |
 | `execution.margin_reserve` | `0` | Rupees always left untouched. When the free money minus this reserve can't buy one share, the algo **stops buying** (see the margin check below). Optional: if it's missing, 0 is used |
 | `execution.stop_loss_pct` | `null` | `null` = no stop-loss (the original rules). e.g. `15` sells after a 15% fall from the buy price. Easiest on the Settings tab: **Stop-loss %**, or tick **No stop-loss**. The Test run applies it too |
@@ -394,6 +411,7 @@ PY exit-today-preview    # same as exit-all-preview (kept for older scripts)
 PY exit-today            # same as exit-all, but asks you to type EXIT
 PY exit-all-preview      # what Exit all trades except Protected would sell, and anything blocking it (JSON)
 PY protected             # your protected stocks from Kite holdings, with day change and P&L (JSON, read-only)
+PY square-off SYMBOL     # sell ONE algo position without pausing (asks you to type the symbol)
 PY exit-all              # pause, then sell EVERY algo position (asks you to type EXIT ALL)
 PY reset-preview         # what a reset would archive, and anything blocking it (JSON)
 echo '{"confirm_text":"RESET"}' | PY reset   # archive trades and start fresh (needs features.allow_reset)
