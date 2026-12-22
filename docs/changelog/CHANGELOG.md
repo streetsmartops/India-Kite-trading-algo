@@ -18,6 +18,16 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.17.0] - 2026-12-22
+### Added
+- **Square off one stock.** The **Open positions** table has a **Square off** column: pick a stock, click **Square off**, check the details and confirm. The app sells all of that position and carries on trading, so the next scan can use the free slot and money.
+  - Same rules as the kill switch: limit orders at 0.5%, 1%, then 2% below the live price, never under the lower circuit limit, and never more shares than Kite shows. Protected stocks can't be picked.
+  - The stock isn't bought again on the same crossover, only on a new one.
+  - Terminal: `PY square-off SYMBOL` and `PY square-off-preview SYMBOL`.
+### Changed
+- **Max orders per day** no longer counts a stock you square off yourself: neither the sale nor that day's buy of it. A position sold only in part keeps its buy in the count until the rest is squared off. The algo's own sells and the kill switch count as before.
+- 16 tests (93 in all).
+
 ## [1.16.2] - 2026-12-22
 ### Fixed
 - **The weekly report no longer counts capital you add or withdraw as profit or loss.** Raising the algo capital mid-week used to show as a huge week return.

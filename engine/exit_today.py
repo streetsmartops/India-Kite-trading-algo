@@ -11,6 +11,10 @@ smaller of what the algo bought and what Kite shows, so if you already sold some
 more than is left.
 
 Trading stays paused afterwards until you click Resume. The daily order cap does not apply to these exits.
+
+square_off() sells ONE position you pick on the Positions tab, with the same checks and prices. It does
+not pause trading, so the next scan can use the money, and it is not counted in the daily order cap
+(see store.orders_today).
 """
 import secrets
 import time
@@ -23,7 +27,7 @@ from .lock import Busy, order_lock
 from .market_hours import is_market_open, now_ist
 
 REASON = "EXIT ALL (kill switch)"
-REASONS = {"today": REASON, "all": REASON}
+REASONS = {"today": REASON, "all": REASON, "one": store.SQUARE_OFF}
 CONFIRM = {"today": "EXIT", "all": "EXIT ALL"}   # "today" = the top button (kept name for older scripts)
 NAMES = {"today": "Exit all", "all": "Exit all"}
 EXIT_TAG = TAG + "x"
@@ -57,9 +61,13 @@ def _split(cfg, scope="today"):
 def preview(scope="today"):
     cfg = load_config()
     sell, skip, older = _split(cfg, scope)
+    return _preview(cfg, sell, skip, older, scope, "The algo holds no positions it can sell.")
+
+
+def _preview(cfg, sell, skip, older, scope, nothing):
     blockers = []
     if not sell:
-        blockers.append("The algo holds no positions it can sell.")
+        blockers.append(nothing)
     elif cfg["mode"] == "live":
         if not live_enabled(cfg):
             blockers.append("KITE_LIVE_CONFIRM is not set in .env, so the app may not place real orders. Sell in Kite instead.")
@@ -103,6 +111,70 @@ def exit_today(confirm_text="", scope="today"):
 def exit_all(confirm_text=""):
     """Sell every position the algo holds (protected holdings and your own shares excepted)."""
     return exit_today(confirm_text, scope="all")
+
+
+# ---------- square off one position (Positions -> Open positions)
+def _pick(cfg, symbol):
+    """The one position to sell, or none, with the reason it can't be sold."""
+    sym = str(symbol or "").strip().upper()
+    sell, skip, _ = _split(cfg)
+    why = next((s["why"] for s in skip if s["symbol"].upper() == sym), "the algo doesn't hold it")
+    return [p for p in sell if p["symbol"].upper() == sym], f"{sym or 'This stock'} can't be sold: {why}."
+
+
+def square_off_preview(symbol):
+    cfg = load_config()
+    sell, why_not = _pick(cfg, symbol)
+    return _preview(cfg, sell, [], 0, "one", why_not)
+
+
+def square_off(symbol, confirmed=False):
+    """Sell one position in full. Trading is not paused: the slot and the money are free for the next scan."""
+    if confirmed is not True:
+        return {"ok": False, "errors": ["Confirm the sale first."]}
+    p = square_off_preview(symbol)
+    if not p["allowed"]:
+        return {"ok": False, "errors": p["blockers"]}
+    sym = p["sell"][0]["symbol"]
+    store.log(f"SQUARE OFF started by user: selling {p['sell'][0]['qty']} {sym}.", "WARN")
+    rows, error = [], None
+    try:
+        with order_lock(wait=90):
+            cfg = load_config()
+            sell, why_not = _pick(cfg, sym)  # read again: a scan may just have sold it
+            src = get_source(cfg)
+            if not sell:
+                error = why_not
+            elif cfg["mode"] != "live":
+                _paper(src, sell, rows, REASONS["one"])
+            elif isinstance(src, KiteData):
+                _live(src, sell, rows, "one")
+            else:
+                raise RuntimeError("no Kite connection")
+    except Busy:
+        error = "Another order is still in progress, so nothing was sold. Try again in a minute."
+    except Exception as e:
+        error = f"Square off stopped early: {e}. Check Kite before trying again."
+    return _squared_off(sym, rows, error)
+
+
+def _squared_off(sym, rows, error):
+    row = rows[0] if rows else None
+    ok = not error and bool(row) and row["sold"] >= row["qty"]
+    if error:
+        msg = error
+    elif ok:
+        msg = f"{sym}: all {row['qty']} share(s) sold. "
+        msg += "Trading is paused, so nothing new is bought until you click Resume." if KILL_SWITCH.exists() else \
+               "The next scan can use the money for another stock."
+    else:
+        msg = f"{sym}: {row['sold']} of {row['qty']} share(s) sold."
+    cap = load_config()["execution"].get("max_orders_per_day")
+    if not error and cap:
+        msg += f" Orders counted today: {store.orders_today(include_rejected=True)} of {cap}."
+    store.log(f"Square off: {msg}" + (f" {row['why']}." if row and row["why"] else ""), "INFO" if ok else "ERROR")
+    store.snapshot_equity()
+    return {"ok": ok, "message": msg, "errors": [error] if error else [], "rows": rows}
 
 
 def _done(rows, error=None, scope="today"):
@@ -177,8 +249,10 @@ def _live(src, sell, rows, scope="today"):
     if before is None:
         raise RuntimeError("Kite did not return today's orders")
     # An earlier exit that was cut off after Kite filled the order: record it, don't sell again.
-    done = _recorded()
+    done, picked = _recorded(), {p["symbol"] for p in sell}
     for oid, o in before.items():
+        if scope == "one" and o["tradingsymbol"] not in picked:
+            continue  # another stock's order: not part of this sale
         if str(o.get("tag") or "").startswith(EXIT_TAG) and oid not in done and held_qty(o["tradingsymbol"]):
             if o["status"] not in FINAL:
                 raise RuntimeError(f"an earlier exit order for {o['tradingsymbol']} is still open in Kite")

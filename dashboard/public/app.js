@@ -67,9 +67,21 @@ function exitInfo(p) {  // nearer of the 52-week high and the size-class profit 
 }
 function tile(k, v, s = '', c = '') { return `<div class="tile"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="s">${s}</div></div>`; }
 
+let sqSym = null;  // the stock picked in the Square off column; kept while the table refreshes
+function sqCell(p) {
+  const prot = (S?.config.protected_symbols || []).some(s => String(s).trim().toUpperCase() === p.symbol.toUpperCase());
+  if (prot) return '<span class="muted">Protected</span>';
+  return `<input type="radio" name="sq" value="${esc(p.symbol)}" aria-label="Square off ${esc(p.symbol)}"${p.symbol === sqSym ? ' checked' : ''}>`;
+}
+function sqButton() {
+  const b = $('#btnSquare'), busy = S?.exitToday?.running;
+  b.disabled = !sqSym || busy;
+  b.textContent = busy ? 'Selling…' : sqSym ? `Square off ${sqSym}` : 'Square off';
+}
+
 function posTable(pos, full) {
   if (!pos.length) return `<div class="empty">No open positions. The algo buys when a verified ${smaLbl()} SMA crossover appears.</div>`;
-  return `<table><tr><th>Symbol</th><th class="n">Qty</th><th class="n">Avg</th><th class="n">Last</th><th class="n">P&amp;L</th>${full ? '<th class="n">Sells at</th><th>Progress to exit</th><th>Since</th>' : '<th>To exit</th>'}</tr>` +
+  return `<table><tr><th>Symbol</th><th class="n">Qty</th><th class="n">Avg</th><th class="n">Last</th><th class="n">P&amp;L</th>${full ? '<th class="n">Sells at</th><th>Progress to exit</th><th>Since</th><th class="c">Square off</th>' : '<th>To exit</th>'}</tr>` +
     pos.map(p => {
       const last = p.last_price || p.avg_price, pnl = (last - p.avg_price) * p.qty;
       const ex = exitInfo(p), tgt = ex.price, prog = tgt ? Math.max(0, Math.min(100, (last - p.avg_price) / (tgt - p.avg_price) * 100)) : 0;
@@ -85,7 +97,8 @@ function posTable(pos, full) {
       (full ? `
         <td class="n">${tgt ? tgt.toFixed(2) : '—'} <div class="muted">${esc(ex.kind)}${both}</div></td>
         <td><div class="bar" title="${prog.toFixed(0)}%"><i style="width:${prog}%"></i></div><span class="muted">${toGo}</span></td>
-        <td>${esc(p.entry_date)}</td>`
+        <td>${esc(p.entry_date)}</td>
+        <td class="c">${sqCell(p)}</td>`
             : `<td class="muted">${gap != null ? gap.toFixed(1) + '%' : '—'}</td>`) + '</tr>';
     }).join('') + '</table>';
 }
@@ -122,7 +135,9 @@ async function loadState() {
     tile('Win rate', k.winRate == null ? '—' : k.winRate.toFixed(0) + '%', 'closed trades'),
   ].join('');
   $('#posMini').innerHTML = posTable(S.positions, false);
+  if (!S.positions.some(p => p.symbol === sqSym)) sqSym = null;  // sold meanwhile
   $('#posFull').innerHTML = posTable(S.positions, true);
+  sqButton();
   $('#eqNote').textContent = m.last_cycle ? 'last scan ' + m.last_cycle.replace('T', ' ').slice(0, 16) : 'no scans yet';
 }
 
@@ -293,6 +308,42 @@ $('#btnExit').onclick = async () => {
             <td class="n">${o.value ? inr(o.value) : '—'}</td><td>${esc(o.why)}</td></tr>`).join('') + '</table>' : '')
       + closeRow;
     wireClose(); await loadState(); load(cur());
+  };
+};
+// ---------- square off one stock (Positions → Open positions): sell it, trading carries on
+$('#posFull').addEventListener('change', e => { if (e.target.name === 'sq') { sqSym = e.target.value; sqButton(); } });
+$('#btnSquare').onclick = async () => {
+  const sym = sqSym, d = $('#sqDlg'), box = $('#sqBody');
+  if (!sym) return;
+  const closeRow = '<div class="reset-row"><button type="button" id="sqClose">Close</button></div>';
+  const wireClose = () => { $('#sqClose').onclick = () => d.close(); };
+  $('#sqTitle').textContent = `Square off ${sym}`;
+  box.innerHTML = '<div class="empty">Checking…</div>';
+  d.showModal();
+  let p;
+  try { p = await get('/api/square-off?symbol=' + encodeURIComponent(sym)); } catch (e) { p = { error: String(e) }; }
+  if (p.error || !p.allowed) {
+    box.innerHTML = (p.error ? [p.error] : p.blockers).map(b => `<div class="msg e">${esc(b)}</div>`).join('') + closeRow;
+    return wireClose();
+  }
+  const r = p.sell[0], live = p.mode === 'live', g = (r.last_price - r.avg_price) * r.qty;
+  box.innerHTML = `<div class="scroll"><table><tr><th>Stock</th><th>Bought</th><th class="n">Qty</th><th class="n">Avg</th><th class="n">Last scan price</th><th class="n">P&amp;L</th></tr>
+      <tr><td><b>${esc(r.symbol)}</b></td><td>${esc(r.entry_date || '')}</td><td class="n">${r.qty}</td><td class="n">${r.avg_price.toFixed(2)}</td>
+      <td class="n">${r.last_price.toFixed(2)}</td><td class="n ${cls(g)}">${inr(g)}</td></tr></table></div>
+    <ul><li>${live ? '<b>A real sell order goes to Kite.</b> This cannot be undone.' : 'Paper mode: no real order.'}</li>
+      ${live ? '<li>Limit order, up to 2% below the live price. It can take about a minute.</li>' : ''}
+      <li>${p.paused ? 'Trading is paused, so nothing new is bought until you click Resume.' : `Trading carries on: the next scan can use about ${inr(r.qty * r.last_price)} for another stock${live ? ', as far as Kite has released it as margin' : ''}.`}</li>
+      <li>This sale, and today's buy of ${esc(r.symbol)} if there was one, don't count towards Max orders per day.</li></ul>
+    <div class="reset-row"><button type="button" id="sqClose" autofocus>Cancel</button><button type="button" class="danger" id="sqGo">${live ? 'Sell' : 'Paper-sell'} ${r.qty} ${esc(r.symbol)} now</button></div>`;
+  wireClose();
+  $('#sqGo').onclick = async () => {
+    $('#sqGo').disabled = $('#sqClose').disabled = true; $('#sqGo').textContent = 'Selling…';
+    let o;
+    try { o = await postJson('/api/square-off', { symbol: sym, confirmed: true }); }
+    catch { o = { errors: ['The dashboard stopped answering. The sale may still be running: check the Orders tab and Kite.'] }; }
+    const why = o.rows?.[0]?.why;
+    box.innerHTML = `<div class="msg ${o.ok ? 'ok' : 'e'}">${esc(o.message || (o.errors || ['Square off failed']).join(' '))}${why ? '<br>' + esc(why) : ''}</div>` + closeRow;
+    wireClose(); await loadState();
   };
 };
 // ---------- kill switch: pause, then sell EVERYTHING the algo holds (Positions → Exit all trades except Protected)

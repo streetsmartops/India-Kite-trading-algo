@@ -8,6 +8,8 @@ from contextlib import contextmanager
 from .config import DB_PATH
 from .market_hours import now_ist
 
+SQUARE_OFF = "SQUARE OFF (by you)"  # reason on the orders of a stock you sold yourself on the Positions tab
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS positions (
@@ -127,11 +129,26 @@ def signal_seen(sym, signal_date):
 def orders_today(include_rejected=False):
     """Orders today. include_rejected=True counts every order sent (used for the buy cap, so a broker
     that keeps refusing orders can't be hammered); sells use the accepted count so failed buys never
-    block an exit."""
-    d = now_ist().date().isoformat()
-    q = "SELECT COUNT(*) n FROM orders WHERE ts LIKE ?" + ("" if include_rejected else " AND status!='REJECTED'")
+    block an exit. Square-offs you did yourself never count, and neither does today's buy of a stock
+    you then squared off in full."""
     with conn() as c:
-        return c.execute(q, (d + "%",)).fetchone()["n"]
+        rows = c.execute("SELECT symbol, side, qty, status, reason FROM orders WHERE ts LIKE ? ORDER BY id",
+                         (now_ist().date().isoformat() + "%",)).fetchall()
+    count, bought = 0, {}  # bought: shares still held from today's latest buy of each stock
+    for o in rows:
+        by_you = (o["reason"] or "").startswith(SQUARE_OFF)
+        if not by_you and (include_rejected or o["status"] != "REJECTED"):
+            count += 1
+        if o["status"] != "COMPLETE":
+            continue
+        if o["side"] == "BUY":
+            bought[o["symbol"]] = o["qty"]
+        elif o["symbol"] in bought:
+            bought[o["symbol"]] -= o["qty"]
+            if bought[o["symbol"]] <= 0:
+                del bought[o["symbol"]]
+                count -= by_you  # the whole of today's buy was squared off
+    return count
 
 
 def snapshot_equity():

@@ -162,6 +162,26 @@ http.createServer(async (req, res) => {
       const r = await runPyIn(['protected-since'], JSON.stringify({ symbol: String(body.symbol || ''), date: String(body.date || '') }));
       try { return send(res, 200, lastJson(r.out)); } catch { return send(res, 500, { ok: false, errors: [r.out.slice(-500)] }); }
     }
+    if (p === '/api/square-off') {  // sell one position, picked on Positions -> Open positions
+      const symOk = s => /^[A-Z0-9&_-]{1,30}$/.test(s);
+      if (req.method === 'GET') {
+        const sym = u.searchParams.get('symbol') || '';
+        if (!symOk(sym)) return send(res, 400, { error: 'bad symbol' });
+        const r = await runPyFree(['square-off-preview', sym]);
+        try { return send(res, 200, lastJson(r.out)); } catch { return send(res, 500, { error: r.out.slice(-500) }); }
+      }
+      if (req.method !== 'POST') return send(res, 405, { error: 'GET or POST only' });
+      if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'JSON only' });
+      let body;
+      try { body = JSON.parse(await readBody(req)); } catch { return send(res, 400, { error: 'bad JSON' }); }
+      if (!symOk(String(body.symbol || ''))) return send(res, 400, { ok: false, errors: ['bad symbol'] });
+      if (exiting) return send(res, 409, { ok: false, errors: ['Another exit is already running. Try again when it ends.'] });
+      exiting = true;
+      try {
+        const r = await runPyIn(['square-off', body.symbol], JSON.stringify({ confirmed: body.confirmed === true }));
+        try { return send(res, 200, lastJson(r.out)); } catch { return send(res, 500, { ok: false, errors: [r.out.slice(-500)] }); }
+      } finally { exiting = false; }
+    }
     const exitCmd = { '/api/exit-today': 'exit-today', '/api/exit-all': 'exit-all' }[p];  // same rules; "all" also sells older positions
     if (exitCmd && req.method === 'GET') {
       const r = await runPyFree([exitCmd + '-preview']);
