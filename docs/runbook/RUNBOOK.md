@@ -93,7 +93,7 @@ The plist files are in `~/Library/LaunchAgents/`.
 ### What happens if I forget to log in?
 
 - The algo runs **monitor-only** for the day and shows a macOS notification. It places **no buys and no sells**.
-- That includes **no selling at the 52-week high or a profit target**. If a stock hits its target that day, the sale is missed until you log in.
+- That includes **no selling at a profit target**. If a stock hits its target that day, the sale is missed until you log in.
 - Nothing breaks. Log in whenever you notice, and trading resumes at the next scan.
 
 ### Paper mode: nothing to do
@@ -103,7 +103,8 @@ The engine starts by itself at 09:10 on weekdays. Open the dashboard whenever yo
 | Time (IST) | Action |
 |---|---|
 | 09:10 | launchd starts the engine. It exits right away on weekends and holidays |
-| 09:15–15:30 | Every 5 min: check every held position against its 52-week high and its profit target (large +4.98%, mid +9.98%, small +19.98% over the buy price) and **sell** any that reached either |
+| 09:15–15:30 | Every 5 min, and every 10 seconds in between when logged in to Kite: check every held position against its profit target (large +4.98%, mid +9.98%, small +19.98% over the buy price) and **sell** any that reached it |
+| 10:45, 12:15, 13:45, 15:15 | **Sell** any held stock that is at or above its 52-week high at that moment. Checked only every 90 minutes so a breakout has time to run; change the interval or switch it off in Settings |
 | 09:20–15:15 | Every 5 min: scan the universe for crossovers, verify them, and **buy** into free slots (max 10 orders/day) |
 | 15:30 | Final equity snapshot, then the engine exits |
 | Last session of the week | `data/reports/weekly_<YYYY>-W<NN>.html` is generated and a notification appears |
@@ -113,8 +114,8 @@ The engine starts by itself at 09:10 on weekdays. Open the dashboard whenever yo
 | Tab | Use it for |
 |---|---|
 | **Overview** | Equity, return, cash, P&L, win rate, equity chart (hover for values), open positions, engine log |
-| **Trading view** | Chart per stock: close, SMA 6, SMA 30, bullish crossovers, the 52-week-high sell line, the profit-target line for held stocks, algo buys and sells, and the 9 checks (at signal time and on the latest candle). Type any symbol in the search box |
-| **Positions** | **Open positions:** each holding's size class (Large/Mid/Small), the price it sells at (the nearer of its profit target and its 52-week high) and its progress toward it. **Protected stocks:** your protected holdings from Kite with day change, total P&L and days held, plus an overview panel (see below). **Exit all trades except Protected:** the kill switch |
+| **Trading view** | Chart per stock: close, SMA 6, SMA 30, bullish crossovers, the 52-week-high line, the profit-target line for held stocks, algo buys and sells, and the 9 checks (at signal time and on the latest candle). Type any symbol in the search box |
+| **Positions** | **Open positions:** each holding's size class (Large/Mid/Small), the price it sells at (its profit target, or its 52-week high if that is nearer) and its progress toward it. **Protected stocks:** your protected holdings from Kite with day change, total P&L and days held, plus an overview panel (see below). **Exit all trades except Protected:** the kill switch |
 | **Signals** | Every crossover seen. Click a row to see all 9 verification checks |
 | **Orders** | Every paper/live order with fill, charges, P&L and reason |
 | **Weekly reports** | All weekly reports, plus a button to generate the current week's now. Week return leaves out capital you add or withdraw |
@@ -247,7 +248,8 @@ Open the dashboard → **Settings** tab. You can change these settings without t
 | Max order value (₹) | `execution.max_order_value` | ₹500 up to the algo capital |
 | Fast SMA (days) | `strategy.fast_sma` | 2–100, and smaller than Slow SMA |
 | Slow SMA (days) | `strategy.slow_sma` | 3–200, and bigger than Fast SMA |
-| Large / Mid / Small cap % | `exit.profit_target_pct.large` / `.mid` / `.small` | 0.5–100, or blank = off (sell at the 52-week high only). Changes apply to open positions at the next scan |
+| Large / Mid / Small cap % | `exit.profit_target_pct.large` / `.mid` / `.small` | 0.5–100, or blank = off (those stocks are then held until you sell them, unless they reach the 52-week high or a stop-loss). Changes apply to open positions at the next scan |
+| 52-week high: check every (minutes) | `exit.high_52w_check_minutes` | 5–360, or blank = never sell at the 52-week high. 90 by default, and when missing from `settings.json`. Counted from 09:15; the first scan at or after each time does the check, so multiples of 5 are exact |
 | Universe switches | `universe.indices` | Nifty 50 (default, always on), Nifty Next 50, Nifty 100 (= Nifty 50 + Next 50), Nifty Midcap 150, Nifty Smallcap 250, Nifty Microcap 250. Overlapping stocks are counted once; the card shows the live total |
 
 **Feature flags (lock / unlock)**
@@ -348,7 +350,7 @@ If you already own shares that the algo must **never buy or sell**, list them in
 - Use the **NSE trading symbol exactly as Kite shows it**, in capitals, e.g. `"HDFCBANK"`, not "HDFC Bank".
 - Protection works in three layers:
   1. the stock is removed from the list of stocks the algo scans
-  2. the algo never tries to sell it, even at its 52-week high
+  2. the algo never tries to sell it, at any price
   3. if anything still tried, the order is refused at the last step before it reaches Kite
 - It applies in **paper and live** mode.
 - To confirm, run `.venv/bin/python -W ignore -m engine.cli settings`. It prints `protected (never bought or sold): …`. The dashboard's **Setup & help** tab also lists them, and the **Trading view** marks them **PROTECTED**.
@@ -367,8 +369,9 @@ If you already own shares that the algo must **never buy or sell**, list them in
 | `per_position_pct` | `20` | % of total equity put into each new stock |
 | `data_source` | `"auto"` | `"auto"` = Kite when logged in, otherwise Yahoo. Or `"kite"` / `"yahoo"` |
 | `strategy.fast_sma` / `slow_sma` | `6` / `30` | The crossover pair: BUY when the fast SMA crosses above the slow SMA |
-| `strategy.high_lookback_days` | `252` | Sessions in "52 weeks", the SELL level |
-| `exit.profit_target_pct.large` | `4.98` | Also SELL a **large-cap** (Nifty 100) position when it's this % above the buy price. `null` = off |
+| `strategy.high_lookback_days` | `252` | Sessions in "52 weeks": used by buy check 9, and as a sell level unless `exit.high_52w_check_minutes` is `null` |
+| `exit.high_52w_check_minutes` | `90` | Minutes between checks of the 52-week high, from 09:15. A stock at or above it at a check is sold. `null` = never |
+| `exit.profit_target_pct.large` | `4.98` | SELL a **large-cap** (Nifty 100) position when it's this % above the buy price. `null` = off |
 | `exit.profit_target_pct.mid` | `9.98` | Same for **mid caps** (Nifty Midcap 150) |
 | `exit.profit_target_pct.small` | `19.98` | Same for **small caps** (Nifty Smallcap 250 and anything outside the lists) |
 | `strategy.min_history_days` | `260` | Minimum price history needed (check 1) |
@@ -382,6 +385,7 @@ If you already own shares that the algo must **never buy or sell**, list them in
 | `execution.limit_buffer_pct` | `0.5` | Limit price = last price ± this % |
 | `execution.entry_window_ist` | `["09:20", "15:15"]` | When new buys are allowed. Sells can happen all session |
 | `execution.scan_interval_minutes` | `5` | Minutes between scans |
+| `execution.watch_seconds` | `10` | Between scans, check the prices of held stocks this often and sell any that reached the profit target. `0` = off; anything from 1 to 3 counts as 3. Needs Kite prices |
 | `execution.max_orders_per_day` | `10` | Safety cap. Buys count every order sent, rejected ones included; sells count accepted orders only. Stocks you square off yourself are left out |
 | `execution.max_order_value` | `15000` | Safety cap per order, in ₹ |
 | `execution.margin_reserve` | `0` | Rupees always left untouched. When the free money minus this reserve can't buy one share, the algo **stops buying** (see the margin check below). Optional: if it's missing, 0 is used |

@@ -18,6 +18,22 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.18.0] - 2026-12-23
+### Added
+- **Held stocks are checked every 10 seconds between scans, and sold at once if they reach their profit target.** Before, a price that touched the target and fell back between two 5-minute scans was missed.
+  - Same rules as the scan: protected stocks are never sold, nothing is sold while paused, and the daily order cap applies. Buys and the stop-loss stay on the 5-minute scan.
+  - If Kite refuses a sell, that stock is left for 5 minutes before the next try here.
+  - After each such sale, the engine log says whether the 5-minute scan alone would have missed it.
+  - Needs Kite prices. Change or switch it off with `execution.watch_seconds` (default 10, `0` = off). A very short spike, or one that ends before the order fills, can still be missed.
+- **Settings → 52-week high: check every (minutes).** 90 by default, 5 to 360, or blank to switch it off (`exit.high_52w_check_minutes`).
+### Changed
+- **The 52-week high is now checked every 90 minutes (10:45, 12:15, 13:45, 15:15) instead of at every scan**, so a breakout has time to run. A stock at or above its high at a check is sold; one that touched it and fell back is kept. This applies to open positions from the first scan after updating, with no change to `settings.json`.
+  - The profit target comes first and is never held back. If a sell at the high doesn't go through, that stock is tried again at the next scan.
+  - A check missed while the engine was stopped or paused is done once, at the next scan that may sell.
+- With a blank target and nothing else switched on, those stocks are held until you sell them yourself. Settings warns about this.
+- The Test run sells at the 52-week high only when the day closes at or above it, since daily prices can't show the 90-minute checks. The **Sells at** column and charts follow the setting. Buy check 9 (price at most 97% of the 52-week high) is unchanged.
+- 29 tests (122 in all).
+
 ## [1.17.0] - 2026-12-22
 ### Added
 - **Square off one stock.** The **Open positions** table has a **Square off** column: pick a stock, click **Square off**, check the details and confirm. The app sells all of that position and carries on trading, so the next scan can use the free slot and money.

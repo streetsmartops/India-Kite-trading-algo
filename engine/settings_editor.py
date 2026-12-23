@@ -55,13 +55,16 @@ FIELDS = {
     "target_large": (("exit", "profit_target_pct", "large"), "Large-cap profit target %"),
     "target_mid": (("exit", "profit_target_pct", "mid"), "Mid-cap profit target %"),
     "target_small": (("exit", "profit_target_pct", "small"), "Small-cap profit target %"),
+    "high_52w_check_minutes": (("exit", "high_52w_check_minutes"), "52-week-high check (minutes)"),
     "stop_loss_pct": (("execution", "stop_loss_pct"), "Stop-loss %"),
     **{f: (("features", f), "Feature flag: " + label) for f, (label, _) in FLAGS.items()},
 }
 
 
 def _get(cfg, path):
-    from .strategy import DEFAULT_TARGETS
+    from .strategy import DEFAULT_52W_MINUTES, DEFAULT_TARGETS
+    if path == ("exit", "high_52w_check_minutes"):  # missing in older files = every 90 minutes
+        return cfg.get("exit", {}).get("high_52w_check_minutes", DEFAULT_52W_MINUTES)
     if path[0] == "exit":  # not in older settings files: show the built-in defaults
         return cfg.get("exit", {}).get("profit_target_pct", DEFAULT_TARGETS).get(path[2])
     if path == ("execution", "stop_loss_pct"):  # missing in older files = no stop-loss
@@ -154,9 +157,13 @@ def _clean(new):
     num("slow_sma", 3, 200)
     for k in ("target_large", "target_mid", "target_small"):
         if new.get(k) in (None, ""):
-            out[k] = None  # blank = this target off (52-week high only)
+            out[k] = None  # blank = this target off
         else:
             num(k, 0.5, 100, integer=False)
+    if new.get("high_52w_check_minutes") in (None, "", 0):
+        out["high_52w_check_minutes"] = None  # never sell at the 52-week high
+    else:
+        num("high_52w_check_minutes", 5, 360)  # 360 = once a day, at 15:15
     if new.get("stop_loss_pct") in (None, "", 0):
         out["stop_loss_pct"] = None  # no stop-loss (the default)
     else:
@@ -199,10 +206,9 @@ def check(new):
     (must be ticked, and in live mode CONFIRM typed) and the list of changes."""
     cur = current()
     old = cur["values"]
-    # A request without the stop-loss field (a dashboard page opened before this version, or a script)
-    # keeps the saved stop-loss instead of switching it off.
-    if "stop_loss_pct" not in new:
-        new = {**new, "stop_loss_pct": old.get("stop_loss_pct")}
+    # A request without these fields (a dashboard page opened before the update, or a script) keeps the
+    # saved values instead of switching them off.
+    new = {**{k: old.get(k) for k in ("stop_loss_pct", "high_52w_check_minutes")}, **new}
     vals, errs = _clean(new)
     if errs:
         return {"ok": False, "errors": errs, "warnings": [], "confirm": [], "changes": [], "values": vals}
@@ -291,11 +297,22 @@ def _effect_warnings(vals, old, acct):
     if targets:
         warns.append("New profit targets apply at the next scan to ALL open positions (each keeps the size class it had "
                      "when bought). A position already above its new target is sold at that scan.")
-        if any(vals.get(k) is None for k in targets):
-            warns.append("A blank target switches it off: those stocks sell only at the 52-week high.")
+    exits = targets + [k for k in ("high_52w_check_minutes", "stop_loss_pct") if vals.get(k) != old.get(k)]
+    if exits and any(vals.get(k) is None for k in ("target_large", "target_mid", "target_small")):
+        others = [name for on, name in ((vals["high_52w_check_minutes"], "the 52-week high"),
+                                        (vals.get("stop_loss_pct") is not None, "the stop-loss")) if on]
+        warns.append("A blank target switches it off: those stocks are sold only at " + " or ".join(others) + "." if others else
+                     "A blank target switches it off, and nothing else sells those stocks: they are held until you "
+                     "sell them yourself.")
+    every = vals["high_52w_check_minutes"]
+    if every != old.get("high_52w_check_minutes"):
+        warns.append(f"Every {every} minutes from 09:15, open positions at or above their 52-week high are sold. If a "
+                     "check time has already passed today, the next scan does it." if every else
+                     "Positions are no longer sold at their 52-week high, only at their profit target"
+                     + (" or stop-loss." if vals.get("stop_loss_pct") is not None else "."))
     if vals.get("stop_loss_pct") != old.get("stop_loss_pct"):
         if vals.get("stop_loss_pct") is None:
-            warns.append("No stop-loss: open positions are sold only at their profit target or 52-week high, "
+            warns.append("No stop-loss: open positions are sold only on the way up (see Sell targets), "
                          "however far they fall.")
         else:
             warns.append(f"The stop-loss applies at the next scan to ALL open positions the algo bought: any already "
@@ -304,7 +321,7 @@ def _effect_warnings(vals, old, acct):
                          "stop-losses lost money.")
     if vals["indices"] != old["indices"]:
         warns.append("The stock list is rebuilt at the next scan (needs internet). Stocks the algo already holds "
-                     "keep their 52-week-high sell rule even if their index is removed.")
+                     "keep their sell rules even if their index is removed.")
     return warns
 
 
@@ -317,7 +334,7 @@ def _protection_changes(vals, old, acct):
             warns.append(f"{s} isn't in the scanned index lists. That's fine if it's outside them — but check the spelling.")
         if s in acct["held"]:
             confirms.append(f"The algo currently holds {s}. Protecting it means the algo will NEVER sell it, "
-                            "not even at its 52-week high.")
+                            "at any price.")
     for s in _removed(vals, old):
         confirms.append(f"Removing {s} from protection: the algo may BUY {s} on a crossover and later sell those "
                         "algo-bought shares. (It never sells shares it didn't buy.)")

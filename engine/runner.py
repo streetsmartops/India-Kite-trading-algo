@@ -13,8 +13,9 @@ from .broker import PaperBroker, KiteBroker
 from .config import KILL_SWITCH, live_enabled, load_config, protected_symbols
 from .data import get_source, daily_history, KiteData
 from .market_hours import now_ist, is_trading_day, is_market_open, in_window, IST, CLOSE, OPEN
-from .strategy import evaluate_entry, find_crossover, high_52w, should_exit
+from .strategy import evaluate_entry, find_crossover, high_52w, high_52w_minutes, should_exit
 from .universe import build_universe, cap_classes
+from .watch import Watcher
 
 
 def notify(title, msg):
@@ -56,7 +57,8 @@ def cycle(cfg, force=False):
 
       1. pick the broker: paper, live, or none (live without a login or confirmation = watch only)
       2. load the stock list and two years of daily prices
-      3. SELL any position that reached its 52-week high or profit target
+      3. SELL any position that reached its profit target (or stop-loss, if on), and every
+         90 minutes any at its 52-week high
       4. BUY verified crossovers, while there are free slots, money and order budget
       5. save the account value and the scan's details for the dashboard
 
@@ -103,6 +105,20 @@ def _pick_broker(cfg, src):
 
 
 # ---------- step 3: sells
+def _52w_check_due(cfg, now=None):
+    """Name of the 52-week-high check that is due now, or None.
+
+    Checks fall every N minutes after the 09:15 open: 10:45, 12:15, 13:45 and 15:15 for 90. The first scan at or
+    after each time does it, once. The last one done is saved, so a restart neither repeats nor skips a check."""
+    every, now = high_52w_minutes(cfg), now or now_ist()
+    if not every:
+        return None
+    since_open = (now - datetime.combine(now.date(), OPEN, IST)).total_seconds() + 2  # 2 s: a scan a hair early
+    n = int(since_open // (every * 60))
+    name = f"{now.date()} every {every:g} min, no. {n}"
+    return name if n >= 1 and store.get_meta("high_52w_check") != name else None
+
+
 def _sell_check(cfg, src, broker, hist, caps, protected):
     """Update every position's price and 52-week high, and sell those that reached an exit.
     broker=None (paused or watch only): prices are still updated, nothing is sold."""
@@ -115,20 +131,37 @@ def _sell_check(cfg, src, broker, hist, caps, protected):
     held = sorted(p["symbol"] for p in positions)
     prices = src.ltp(held) if held else {}
     lookback = cfg["strategy"]["high_lookback_days"]
+    due = _52w_check_due(cfg)
+    today = now_ist().date().isoformat()
+    # stocks at their high whose sell didn't go through: tried again at every scan that day, without a 90-minute wait
+    day, _, names = (store.get_meta("high_52w_unsold") or "").partition(" ")
+    unsold = set(names.split()) if day == today and high_52w_minutes(cfg) else set()
+    at_high, still_unsold = [], []
     for p in positions:
         sym, ltp = p["symbol"], prices.get(p["symbol"])
         if sym.upper() in protected:
-            continue  # CORE holding: never sold, not even at the 52-week high
+            continue  # CORE holding: never sold, at any price
         if sym not in hist or ltp is None:
             continue
         h52 = high_52w(hist[sym], lookback)
         with store.conn() as c:
             c.execute("UPDATE positions SET last_price=?, high_52w=?, updated_at=? WHERE symbol=?",
                       (ltp, h52, now_ist().isoformat(), sym))
-        reason = should_exit(p, ltp, h52, cfg)
+        reason = should_exit(p, ltp, h52, cfg, check_52w=bool(due) or sym in unsold)
         if reason and broker:
+            sold = False
             if store.orders_today() < cfg["execution"]["max_orders_per_day"]:  # accepted orders only
-                broker.sell(sym, p["qty"], ltp, reason)
+                sold = broker.sell(sym, p["qty"], ltp, reason)
+            if reason.startswith("52W_HIGH"):
+                at_high.append(sym)
+                if not sold:
+                    still_unsold.append(sym)
+    if broker:  # while paused or watching only, a due check waits for the first scan that may sell
+        store.set_meta("high_52w_unsold", f"{today} {' '.join(still_unsold)}")
+        if due:
+            store.set_meta("high_52w_check", due)
+            if positions:
+                store.log(f"52-week-high check: {', '.join(at_high) or 'no position'} at the high.")
 
 
 # ---------- step 4: buys
@@ -274,6 +307,7 @@ def run_day(cfg):
     store.set_meta("engine_state", "running")
     store.log("Trading day started.")
     interval = cfg["execution"]["scan_interval_minutes"] * 60
+    watcher = Watcher()
     while now_ist() < close_dt:
         try:
             try:  # pick up Settings-tab changes at every scan, as the dashboard promises
@@ -286,7 +320,7 @@ def run_day(cfg):
             store.log(f"Cycle error: {e}\n{traceback.format_exc()[-800:]}", "ERROR")
             if "token" in str(e).lower():
                 notify("Kite SMA Algo", "Kite session invalid - open the dashboard and log in.")
-        time.sleep(max(30, interval - (time.time() % interval)))
+        watcher.wait(cfg, max(30, interval - (time.time() % interval)))  # sells at a target meanwhile
     store.snapshot_equity()
     store.set_meta("engine_state", "idle")
     store.log("Market closed - day loop finished.")

@@ -5,11 +5,11 @@ An autonomous equity-delivery algo for **Zerodha Kite** that runs on your Mac, a
 | | |
 |---|---|
 | **Buy** | The 6-day SMA crosses above the 30-day SMA on a **completed** daily candle, and the signal passes 9 verification checks |
-| **Sell** | The live price reaches the stock's **52-week high**, **or** the profit target for its size: large cap **+4.98%**, mid cap **+9.98%**, small cap **+19.98%** over the buy price. Whichever comes first |
+| **Sell** | The live price reaches the profit target for its size: large cap **+4.98%**, mid cap **+9.98%**, small cap **+19.98%** over the buy price. Also at the 52-week high, checked every 90 minutes (adjustable, or off) |
 | **Universe** | NSE lists, refreshed weekly. **Nifty 50 by default**. Switch on Nifty Next 50, Nifty 100, Nifty Midcap 150, Nifty Smallcap 250 or Nifty Microcap 250 on the Settings tab (up to ~750 stocks) |
 | **Protected holdings** | Symbols you list in `protected_symbols` are **never bought or sold**, in any mode |
 | **Capital** | ₹20,000 by default, split across up to 5 positions (20% of equity each, about ₹4,000), CNC delivery |
-| **Schedule** | Mon–Fri, 09:15–15:30 IST, a scan every 5 minutes; NSE holidays are skipped |
+| **Schedule** | Mon–Fri, 09:15–15:30 IST, a scan every 5 minutes, and a price check of held stocks every 10 seconds in between; NSE holidays are skipped |
 | **Stack** | Python engine (pandas, kiteconnect, yfinance) and a Node.js dashboard (no npm dependencies) |
 | **Default mode** | **Paper trading.** Live orders need two explicit switches that you set yourself |
 
@@ -77,7 +77,7 @@ Windows details: [Windows guide](../windows/WINDOWS_GUIDE.md). `.env` (API key, 
  ┌─────────────── Python engine ───────────────┐      ┌──── Node.js dashboard :5006 ────┐
  │ universe.py  NSE index constituents          │      │ server.js   REST API + static UI │
  │ data.py      Kite Connect  ─or─  Yahoo       │      │ public/     Overview, Positions, │
- │ strategy.py  SMA cross, 9 checks, 52w exit   │◀────▶│             Signals, Orders,     │
+ │ strategy.py  SMA cross, 9 checks, exits      │◀────▶│             Signals, Orders,     │
  │ broker.py    Paper | Kite (CNC) + guards     │ SQLite│             Weekly reports,     │
  │ runner.py    scan cycle + all-day loop       │algo.db│             Test run, Setup     │
  │ report.py    weekly HTML/JSON report         │      │ Kite login → /api/kite/callback  │
@@ -97,7 +97,7 @@ Windows details: [Windows guide](../windows/WINDOWS_GUIDE.md). `.env` (API key, 
 8. **liquidity**: average 20-day turnover is at least ₹1 Cr
 9. **headroom_to_52w_high**: price is at most 97% of the 52-week high
 
-Every signal and every check result is shown in the dashboard's **Signals** tab. The **Trading view** tab charts each stock (close, SMA 6, SMA 30, 52-week-high sell line, crossover points and the algo's buys and sells) next to its 9 checks when the signal fired and on the latest candle.
+Every signal and every check result is shown in the dashboard's **Signals** tab. The **Trading view** tab charts each stock (close, SMA 6, SMA 30, 52-week-high line, crossover points and the algo's buys and sells) next to its 9 checks when the signal fired and on the latest candle.
 
 ### Safety layers
 
@@ -156,7 +156,7 @@ data/, logs/           created at runtime (git-ignored)
 
 The algo sells a position at the first of these that happens:
 
-1. **52-week high:** the live price reaches the highest price of the last 252 sessions.
+1. **52-week high, checked every 90 minutes** (10:45, 12:15, 13:45 and 15:15): the live price is at or above the highest price of the last 252 sessions at that moment. Between checks a breakout is left to run. Change the interval, or leave it blank to switch it off, under **Settings → 52-week high**. The Test run has daily prices only, so it uses the day's close instead. The test results below are from older versions, which sold as soon as the high was touched.
 2. **Profit target by company size:**
 
 | Company size | Which stocks | Sells at +% over the buy price |
@@ -167,7 +167,7 @@ The algo sells a position at the first of these that happens:
 
 - **How size is decided:** NSE's index lists rank companies by market capitalisation, in line with SEBI/AMFI categories. Top 100 = large, next 150 = mid, next 250 = small. The algo uses all three lists, whatever you choose to scan. They're downloaded from niftyindices.com and refreshed weekly. If one list fails to download, its last good copy is kept and the download is tried again an hour later.
 - **The size is fixed when the stock is bought** and stored with the position, so a later index change doesn't move the target. Positions bought before v1.7 got their size at the first scan after the update.
-- **"Buy price"** is the average fill price, the same number as *Avg* on the Positions tab. Example: a mid-cap stock bought at ₹1,000 sells at ₹1,099.80, or earlier if it reaches its 52-week high first.
+- **"Buy price"** is the average fill price, the same number as *Avg* on the Positions tab. Example: a mid-cap stock bought at ₹1,000 sells at ₹1,099.80, or earlier if it is at its 52-week high at one of the checks.
 - The targets can be changed (or switched off with a blank) on the dashboard's **Settings** tab, or in `settings.json` → `exit.profit_target_pct`.
 - **Optional stop-loss**, off by default: also sell when the price falls a set % below the buy price. Set it on the dashboard's **Settings** tab (**Stop-loss %**), or tick **No stop-loss** to switch it off. Protected holdings are never sold. The Test run applies it too (from v1.14.0), so try a level there first: in test runs of these rules, tight stop-losses lost heavily, because normal daily swings sell most trades before their trend starts.
 

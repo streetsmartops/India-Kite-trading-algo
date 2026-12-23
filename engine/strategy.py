@@ -1,5 +1,6 @@
-"""Strategy: BUY on a verified 6/30-day SMA bullish crossover. SELL when price hits the 52-week high
-or the profit target for the stock's market-cap class (large / mid / small).
+"""Strategy: BUY on a verified 6/30-day SMA bullish crossover. SELL at the profit target for the
+stock's market-cap class (large / mid / small). It also sells at the 52-week high,
+checked only every 90 minutes (adjustable, or off) to leave room for a breakout.
 
 All signal math uses COMPLETED daily candles only (today's in-progress candle is never used for
 the crossover itself); the live price is used only for the verification gates and the exit trigger.
@@ -105,18 +106,29 @@ def target_price(position, cfg):
     return None if pct is None else round(position["avg_price"] * (1 + pct / 100), 2)  # to the paisa
 
 
-def should_exit(position, ltp, h52, cfg):
-    """SELL when live price reaches the 52-week high OR the profit target for the stock's
-    market-cap class (large/mid/small, % above the buy price). Optional stop-loss if configured."""
+DEFAULT_52W_MINUTES = 90
+
+
+def high_52w_minutes(cfg):
+    """Minutes between checks of the 52-week high. 90 when the setting is missing; None = never sell there."""
+    v = cfg.get("exit", {}).get("high_52w_check_minutes", DEFAULT_52W_MINUTES)
+    return float(v) if v not in (None, "", 0) else None
+
+
+def should_exit(position, ltp, h52, cfg, check_52w=False):
+    """Why this position should be sold at this price, or None. The first match wins:
+      1. the profit target for its market-cap class (large/mid/small, % above the buy price)
+      2. the 52-week high, only when check_52w is set (the scan sets it every 90 minutes)
+      3. the stop-loss, if one is set (off by default)"""
     if ltp is None:
         return None
-    if ltp >= h52:
-        return f"52W_HIGH hit: {ltp:.2f} >= {h52:.2f}"
     tp = target_price(position, cfg)
     if tp is not None and ltp >= tp:
         cap = position.get("cap_class") or "small"
         pct = profit_target_pct(cfg, cap)
         return f"TARGET {cap.upper()}CAP +{pct:g}%: {ltp:.2f} >= {tp:.2f} (bought {position['avg_price']:.2f})"
+    if check_52w and ltp >= h52:
+        return f"52W_HIGH hit: {ltp:.2f} >= {h52:.2f}"
     sl = stop_loss_pct(cfg)
     if sl and ltp <= position["avg_price"] * (1 - sl / 100):
         return f"STOP_LOSS {sl:g}%: {ltp:.2f}"
