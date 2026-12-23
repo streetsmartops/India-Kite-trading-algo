@@ -18,6 +18,16 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.20.0] - 2026-12-23
+### Added
+- **Training Model tab**, next to Setup & help, behind a new feature flag that is **off** by default (Settings → Feature flags, or `features.training_model`). It shows the status of the separate signal-model project: last run, last and next training, how the model compares with simple rules, the latest scored signals and its log.
+  - View only: it reads that project's saved results and can't run or change it. The scores are not used for any order.
+  - With the flag off, the tab is hidden and nothing is read. If the project isn't on this computer, the tab says so.
+  - It looks in the folder next to this one; set `SIGNAL_MODEL_DIR` for the dashboard to change that.
+- 4 tests (130 in all).
+### Unchanged
+- Trading. No order rule changed.
+
 ## [1.19.0] - 2026-12-23
 ### Added
 - **Test run → Paper trial.** A sub-tab that shows a separate paper-trading app running on the same computer: its equity, return, positions, orders and latest log lines, with a link to open it. The test run on past prices is now under **Past prices**.

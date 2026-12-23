@@ -27,6 +27,7 @@
   <button data-tab="backtest">Test run</button>
   <button data-tab="settings">Settings</button>
   <button data-tab="setup">Setup &amp; help</button>
+  <button data-tab="training" hidden>Training Model</button>
 </nav>
 <main>
   <section id="overview" class="tab on">
@@ -110,7 +111,7 @@
   <section id="settings" class="tab">
     <div class="card"><div class="card-h"><div><h2>Algo settings</h2><div class="muted" id="setFile">Changes apply at the next scan (within 5 minutes). Paper/live mode is not changed here.</div></div><span id="setMode"></span></div>
       <div id="setNotes"></div></div>
-    <div class="card"><div class="card-h"><div><h2>Feature flags</h2><div class="muted">Switch dashboard editing on or off for each group. <b>Off = locked</b>: the saved value keeps being used and can't be changed here. Each switch saves immediately.</div></div></div>
+    <div class="card"><div class="card-h"><div><h2>Feature flags</h2><div class="muted">Switch dashboard editing on or off for each group. <b>Off = locked</b>: the saved value keeps being used and can't be changed here. <b>Training Model</b> shows or hides its tab instead. Each switch saves immediately.</div></div></div>
       <div class="flaglist" id="flagBox"></div></div>
     <div class="card danger" id="resetCard"><div class="card-h"><div><h2>Reset app <span class="lock" id="resetLock"></span></h2><div class="muted">Archive all trades, positions, signals and the log, and start fresh with the algo capital. Settings, protected holdings, the Kite login and test-run results are kept. Trading stays <b>paused</b> afterwards until you click Resume.</div></div></div>
       <div id="resetBody" class="muted">Loading…</div></div>
@@ -159,6 +160,20 @@
   <section id="setup" class="tab">
     <div class="card"><div class="card-h"><h2>Kite connection health</h2><span class="muted" id="chkTime">Click "Test Kite" to run a read-only check</span></div><div id="chkBody"></div></div>
     <div class="card prose" id="setupBody"></div>
+  </section>
+  <section id="training" class="tab">
+    <div class="prot-head"><span><span class="pill">RESEARCH</span> <span class="muted" id="tmNote">A separate project that scores new buy signals.</span></span></div>
+    <div class="msg w">View only. The model's scores are <b>not used</b> for any order. Not investment advice.</div>
+    <div id="tmMsg"></div>
+    <div id="tmBody" hidden>
+      <div class="tiles" id="tmTiles"></div>
+      <div class="card"><div class="card-h"><h2>Does it beat simple rules?</h2><span class="muted" id="tmTest"></span></div><div id="tmVerdict"></div><div id="tmRules" class="scroll"></div></div>
+      <div class="card"><div class="card-h"><h2>Latest scored signals</h2><span class="muted">Saved before the outcome is known, and never changed afterwards.</span></div><div id="tmSignals" class="scroll"></div></div>
+      <div class="grid2">
+        <div class="card"><div class="card-h"><h2>What it looks at most</h2></div><div id="tmFeat" class="scroll"></div></div>
+        <div class="card"><div class="card-h"><h2>Latest from its log</h2></div><div id="tmLog" class="scroll"></div></div>
+      </div>
+    </div>
   </section>
 </main>
 <dialog id="exitDlg" class="dlg" aria-labelledby="exitTitle"><h2 id="exitTitle">Exit all trades except Protected (kill switch)</h2><div id="exitBody"></div></dialog>
