@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
 const { paperView } = require('./paper');
+const { trainingView } = require('./training');
 
 const ROOT = path.resolve(__dirname, '..');
 const DATA = path.join(ROOT, 'data');
@@ -15,6 +16,7 @@ const PY = WIN ? path.join(ROOT, '.venv', 'Scripts', 'python.exe') : path.join(R
 const PY_ENV = { ...process.env, PYTHONUTF8: '1' };  // settings/.env are UTF-8 (₹); Windows defaults to cp1252
 const PORT = Number(process.env.PORT || 5006);
 const PAPER_PORT = Number(process.env.PAPER_PORT || 5008);  // the paper-trading app shown on Test run -> Paper trial
+const MODEL_DIR = path.resolve(process.env.SIGNAL_MODEL_DIR || path.join(ROOT, '..', 'India-Kite-Signal-Model'));  // Training Model tab
 const PUB = path.join(__dirname, 'public');
 
 // settings.json = your private settings; config.json = legacy name; template as last resort
@@ -37,6 +39,18 @@ function marketStatus() {
   const iso = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
   const tradingDay = d >= 1 && d <= 5 && !hol.includes(iso);
   return { tradingDay, open: tradingDay && m >= 555 && m <= 930, ist: `${iso} ${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}` };
+}
+// The last trading day that should have an evening result by now. Its second run is at 20:15 IST.
+function lastFinishedDay() {
+  const n = istNow();
+  let hol = [];
+  try { hol = JSON.parse(fs.readFileSync(path.join(DATA, 'holidays.json'), 'utf8')); } catch {}
+  if (n.getHours() < 21) n.setDate(n.getDate() - 1);
+  for (let i = 0; i < 15; i++, n.setDate(n.getDate() - 1)) {
+    const iso = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+    if (n.getDay() % 6 && !hol.includes(iso)) return iso;
+  }
+  return '';
 }
 function tokenStatus() {
   try {
@@ -207,6 +221,10 @@ http.createServer(async (req, res) => {
     if (p === '/api/signals') return send(res, 200, q('SELECT * FROM signals ORDER BY id DESC LIMIT 300'));
     if (p === '/api/events') return send(res, 200, q('SELECT * FROM events ORDER BY id DESC LIMIT 200'));
     if (p === '/api/paper' && req.method === 'GET') return send(res, 200, await paperView(PAPER_PORT, PORT));  // view only
+    if (p === '/api/training' && req.method === 'GET') {  // view only; nothing is read while the flag is off
+      if (cfg().features?.training_model !== true) return send(res, 200, { ok: false, off: true, error: 'The Training Model tab is switched off in Settings.' });
+      return send(res, 200, trainingView(MODEL_DIR, lastFinishedDay()));
+    }
     if (p === '/api/backtest') {
       const f = path.join(DATA, 'backtest.json');
       return send(res, 200, fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null);

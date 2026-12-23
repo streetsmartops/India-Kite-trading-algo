@@ -58,7 +58,7 @@ def settings_check():
         return 1
     tpl = json.loads(SETTINGS_TEMPLATE.read_text())
     problems = []
-    optional = {"execution.margin_reserve", "features.allow_reset", "exit.high_52w_check_minutes", "execution.watch_seconds"}  # newer settings with a safe default; missing is fine
+    optional = {"execution.margin_reserve", "features.allow_reset", "features.training_model", "exit.high_52w_check_minutes", "execution.watch_seconds"}  # newer settings with a safe default; missing is fine
     for k, v in tpl.items():
         if k.startswith("_"):
             continue

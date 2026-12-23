@@ -36,9 +36,10 @@ FLAGS = {
     "edit_max_positions": ("Max positions", ["max_positions"]),
     "edit_capital": ("Algo capital", ["starting_capital"]),
     "allow_reset": ("Reset button (archive all trades and start fresh)", []),
+    "training_model": ("Training Model tab (view the signal-model project)", []),  # shows a tab; locks nothing
 }
-# Flags missing from settings.json are on, except these (a destructive action stays off until you opt in).
-FLAG_DEFAULTS = {"allow_reset": False}
+# Flags missing from settings.json are on, except these (they stay off until you opt in).
+FLAG_DEFAULTS = {"allow_reset": False, "training_model": False}
 SYMBOL_RE = re.compile(r"^[A-Z0-9&_-]{1,20}$")
 ARCHIVE = DATA / "archive"
 

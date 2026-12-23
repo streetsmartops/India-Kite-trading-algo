@@ -122,6 +122,7 @@ The engine starts by itself at 09:10 on weekdays. Open the dashboard whenever yo
 | **Test run** | Backtest equity curve, closed trades and open positions, the settings it used, and a **Re-run test run** button. These are under **Past prices**; **Paper trial** next to it shows a separate paper-trading app running on this computer (view only: equity, positions, orders, log). It looks on port 5008, or on `PAPER_PORT` if that environment variable is set for the dashboard, and shows only an app that is in paper mode |
 | **Settings** | Change protected holdings, capital, limits, SMA lengths, sell targets, the optional stop-loss (with a **No stop-loss** tick-box) and index lists without editing files, lock them with feature flags, and **reset the app** to start fresh ([section 5.0](#50-change-settings-from-the-dashboard-easiest)) |
 | **Setup & help** | The active rules and the go-live steps |
+| **Training Model** | Hidden until you switch on its feature flag (section 5.0). View-only status of the separate [signal-model project](https://github.com/streetsmartops/India-Kite-signal-model): last run, last and next training, how it compares with simple rules, and the latest scored signals. The scores are not used for any order. It looks for the project in the folder next to this one, or in `SIGNAL_MODEL_DIR` if that environment variable is set for the dashboard |
 
 Buttons:
 - **Run scan now** runs one cycle. In paper mode it ignores the entry time window; in live mode it respects it.
@@ -264,12 +265,13 @@ The **Feature flags** card at the top of the Settings tab has one switch per gro
 | Max positions | max positions | on |
 | Algo capital | algo capital | on |
 | Reset button | the **Reset app** card | **off** (switch on to use it) |
+| Training Model tab | nothing; it shows or hides the tab | **off** (hidden) |
 
 - **Off = locked:** the fields are greyed out with 🔒, and any attempt to change them is refused, from the dashboard and from `settings-set`. The saved value keeps being used. Turning a flag off never resets a value.
 - Each switch **saves immediately** and is logged. If you have unsaved edits, save or undo them first.
 - **Unlocking is a separate step:** switch the flag on, then make the change. A save that unlocks a group and changes it at the same time is refused.
 - Other settings (orders per day, order value, profit targets) have no flag and are always editable.
-- In `settings.json` the flags are `features.edit_crossover`, `edit_universe`, `edit_protected`, `edit_max_positions`, `edit_capital` and `allow_reset` (`true`/`false`). If a flag is missing (older files), the edit flags are on and `allow_reset` is off.
+- In `settings.json` the flags are `features.edit_crossover`, `edit_universe`, `edit_protected`, `edit_max_positions`, `edit_capital`, `allow_reset` and `training_model` (`true`/`false`). If a flag is missing (older files), the edit flags are on and the other two are off.
 
 **Reset app (start fresh)**
 
@@ -364,6 +366,7 @@ If you already own shares that the algo must **never buy or sell**, list them in
 | `protected_symbols` | `[]` | Stocks that are never bought or sold (see 5.3) |
 | `features.edit_*` | `true` | Feature flags: whether the Settings tab may change crossover, universe, protected holdings, max positions, capital (see 5.0) |
 | `features.allow_reset` | `false` | Feature flag: shows the **Reset app** button that archives all trades and starts fresh (see 5.0) |
+| `features.training_model` | `false` | Feature flag: shows the **Training Model** tab (see 5.0) |
 | `starting_capital` | `20000` | Rupees the algo may use. In paper mode, it applies when a new `data/algo.db` is created |
 | `max_positions` | `5` | How many stocks it holds at once |
 | `per_position_pct` | `20` | % of total equity put into each new stock |

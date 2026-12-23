@@ -114,6 +114,9 @@ async function loadState() {
   const k = S.kpi, m = S.meta, mk = S.market;
   if (S.version) $('#ver').textContent = 'v' + S.version;
   $('#smaSub').textContent = smaLbl();
+  const tmTab = document.querySelector('#tabs button[data-tab="training"]');
+  tmTab.hidden = S.config.features?.training_model !== true;
+  if (tmTab.hidden && tmTab.classList.contains('on')) document.querySelector('#tabs button').click();  // switched off while open
   const mode = (m.mode || S.config.mode || 'paper').toUpperCase();
   $('#badges').innerHTML = [
     `<span class="badge"><span class="dot ${mode === 'LIVE' ? 'r' : 'y'}"></span>${mode === 'LIVE' ? 'LIVE — real orders' : mode === 'LIVE-MONITOR' ? 'LIVE (monitor only)' : 'PAPER trading'}</span>`,
@@ -232,6 +235,48 @@ async function loadPaper() {
   $('#ppLog').innerHTML = '<table>' + d.events.map(e => `<tr><td class="muted" style="white-space:nowrap">${esc(when(e.ts))}</td><td>${esc(e.msg)}</td></tr>`).join('') + '</table>';
 }
 
+// ---------- Training Model: a view of the separate signal-model project (feature flag training_model)
+const TM_FEAT = { gain_21: '1-month gain', gain_126: '6-month gain', gain_252: '1-year gain', rel_gain_126: '6-month gain compared with the Nifty',
+  pct_of_high: 'Distance from the 52-week high', above_low: 'Height above the 52-week low', spread: 'Crossover strength', above_slow: 'Price above the slow average',
+  vol_20: 'Price swings, 1 month', vol_60: 'Price swings, 3 months', range_14: 'Daily range', volume_ratio: 'Recent volume', turnover_log: 'Money traded per day',
+  signals_today: 'Signals that day', nifty_vs_50: 'Nifty against its 50-day average', nifty_gain_21: 'Nifty 1-month gain', nifty_gain_126: 'Nifty 6-month gain',
+  nifty_vol_20: 'Nifty price swings', target: 'Size of the target' };
+async function loadTraining() {
+  let d;
+  try { d = await get('/api/training'); } catch (e) { d = { ok: false, error: String(e) }; }
+  const m = d.model, day = d.day;
+  $('#tmBody').hidden = !d.ok;
+  $('#tmMsg').innerHTML = !d.ok ? `<div class="msg w">${esc(d.error)} Your live app is not affected.</div>`
+    : d.late ? `<div class="msg w"><b>Behind:</b> no result yet for ${esc(d.due)}. It needs that day's Kite login and the Mac awake at 16:15 or 20:15. Prices are filled in after your next login; signals from missed days are not scored.</div>` : '';
+  if (!d.ok) return;
+  $('#tmNote').textContent = `A separate project that scores new buy signals · v${d.version}`;
+  const rec = day?.record || { saved: 0, finished: 0 };
+  $('#tmTiles').innerHTML = [
+    tile('Status', d.late ? 'Behind' : 'Up to date', day ? `last run covers ${esc(day.day)}` : 'no daily run yet', d.late ? 'down' : 'up'),
+    tile('Last trained', m ? esc(m.trained) : '—', m ? `next on or after ${esc(m.next)}` : 'not trained yet'),
+    tile('Learned from', m ? m.rows.toLocaleString('en-IN') : '—', m ? `signals, ${esc(m.from.slice(0, 7))} to ${esc(m.to.slice(0, 7))}` : ''),
+    tile('New signals', day ? day.signals : '—', day ? `scored for ${esc(day.lastSession)}` : ''),
+    tile('Forecasts', `${rec.finished} / ${rec.saved}`, 'finished / saved'),
+    ...(rec.avg_net_pct != null ? [tile('Real result', pct(rec.avg_net_pct), `per finished signal · better half ${pct(rec.better_half_net_pct)}`, cls(rec.avg_net_pct))] : []),
+  ].join('');
+  if (m) {
+    const lost = Object.entries(m.beats).filter(([, v]) => !v).map(([k]) => k);
+    $('#tmTest').textContent = 'Past prices, on years it had not seen · per trade, after charges';
+    $('#tmVerdict').innerHTML = `<div class="msg ${lost.length ? 'w' : 'ok'}">${lost.length ? `Not clearly better than: <b>${esc(lost.join(', '))}</b>. No case for using it with real money yet.` : 'Clearly better than every simple rule on past prices. The saved forecasts still have to confirm it.'}</div>`;
+    $('#tmRules').innerHTML = '<table><tr><th>How signals are chosen</th><th class="n">Average profit</th><th class="n">Reached target</th><th class="n">Days held</th><th class="n">Trades</th></tr>' + m.rules.map(r =>
+      `<tr><td>${r.rule.startsWith('Model') ? `<b>${esc(r.rule)}</b>` : esc(r.rule)}</td><td class="n ${cls(r.avg_net_pct)}">${pct(r.avg_net_pct)}</td><td class="n">${r.hit_pct}%</td><td class="n">${r.avg_days}</td><td class="n">${r.trades.toLocaleString('en-IN')}</td></tr>`).join('') + '</table>';
+    $('#tmFeat').innerHTML = '<table>' + m.features.map(x => { const i = x.lastIndexOf(' '), k = x.slice(0, i); return `<tr><td>${esc(TM_FEAT[k] || k)}</td><td class="n">${esc(x.slice(i + 1))}</td></tr>`; }).join('') + '</table>';
+  } else {
+    $('#tmTest').textContent = $('#tmVerdict').innerHTML = $('#tmFeat').innerHTML = '';
+    $('#tmRules').innerHTML = '<div class="empty">Not trained yet.</div>';
+  }
+  $('#tmSignals').innerHTML = !d.forecasts.length ? '<div class="empty">No signals scored yet.</div>' :
+    '<table><tr><th>Date</th><th>Symbol</th><th class="n">Close</th><th class="n">Expected profit</th><th class="n">Chance of target</th><th class="n">6-month gain</th></tr>' + d.forecasts.map(f =>
+      `<tr><td>${esc(f.date)}</td><td><b>${esc(f.symbol)}</b>${capBadge(f.size)}</td><td class="n">${f.close.toFixed(2)}</td><td class="n ${cls(f.expected_net_pct)}">${pct(f.expected_net_pct)}</td>
+        <td class="n">${(f.chance * 100).toFixed(0)}%</td><td class="n">${pct(f.gain_126)}</td></tr>`).join('') + '</table>';
+  $('#tmLog').innerHTML = !d.log.length ? '<div class="empty">Nothing logged yet.</div>' : '<table>' + d.log.map(l => `<tr><td>${esc(l)}</td></tr>`).join('') + '</table>';
+}
+
 async function loadReports() {
   const r = await get('/api/reports');
   $('#repList').innerHTML = !r.length ? '<div class="empty">No reports yet. One is generated automatically after the last session of each week.</div>' :
@@ -308,6 +353,7 @@ async function load(tab) {
   if (tab === 'reports') await loadReports();
   if (tab === 'backtest') await ($('#btPaper').classList.contains('on') ? loadPaper() : loadBacktest());
   if (tab === 'setup') loadSetup();
+  if (tab === 'training') await loadTraining();
 }
 const cur = () => document.querySelector('#tabs button.on').dataset.tab;
 
@@ -647,8 +693,8 @@ async function loadSettings() {
   }).join('');
   uniCount();
   $('#flagBox').innerHTML = Object.entries(d.flags).map(([f, x]) =>
-    `<label class="flag"><span><span class="t">${esc(x.label)}</span><div class="d">${d.values[f] ? 'Editable on this tab' : '🔒 Locked'}</div></span>
-      <span class="sw"><input type="checkbox" data-flag="${esc(f)}" ${d.values[f] ? 'checked' : ''} aria-label="Allow editing ${esc(x.label)}"><i></i></span></label>`).join('');
+    `<label class="flag"><span><span class="t">${esc(x.label)}</span><div class="d">${f === 'training_model' ? (d.values[f] ? 'Shown next to Setup & help' : 'Hidden') : d.values[f] ? 'Editable on this tab' : '🔒 Locked'}</div></span>
+      <span class="sw"><input type="checkbox" data-flag="${esc(f)}" ${d.values[f] ? 'checked' : ''} aria-label="${f === 'training_model' ? 'Show the' : 'Allow editing'} ${esc(x.label)}"><i></i></span></label>`).join('');
   $('#flagBox').querySelectorAll('input[data-flag]').forEach(i => i.onchange = () => toggleFlag(i));
   applyLocks();
   renderTags();
@@ -685,7 +731,7 @@ async function toggleFlag(input) {
   input.disabled = true;
   const values = { ...SET.data.values, [input.dataset.flag]: input.checked };
   const r = await postJson('/api/settings', { values, confirmed: true });
-  if (r.saved) { toast('✓ ' + (r.summary || 'Saved')); await loadSettings(); }
+  if (r.saved) { toast('✓ ' + (r.summary || 'Saved')); await loadSettings(); loadState(); }
   else { input.checked = !input.checked; input.disabled = false; toast('⚠ ' + (r.errors || ['Not saved']).join('\n')); }
 }
 async function loadReset() {
