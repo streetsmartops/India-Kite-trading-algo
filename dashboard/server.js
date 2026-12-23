@@ -6,7 +6,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
 const { paperView } = require('./paper');
-const { trainingView } = require('./training');
+const { trainingView, gain } = require('./training');
 
 const ROOT = path.resolve(__dirname, '..');
 const DATA = path.join(ROOT, 'data');
@@ -223,7 +223,13 @@ http.createServer(async (req, res) => {
     if (p === '/api/paper' && req.method === 'GET') return send(res, 200, await paperView(PAPER_PORT, PORT));  // view only
     if (p === '/api/training' && req.method === 'GET') {  // view only; nothing is read while the flag is off
       if (cfg().features?.training_model !== true) return send(res, 200, { ok: false, off: true, error: 'The Training Model tab is switched off in Settings.' });
-      return send(res, 200, trainingView(MODEL_DIR, lastFinishedDay()));
+      const t = trainingView(MODEL_DIR, lastFinishedDay()), a = t.account;
+      if (a) {  // this app and the paper trial over the same days
+        const paper = await paperView(PAPER_PORT, PORT);
+        t.compare = { own: { live: cfg().mode === 'live', ...gain(q('SELECT ts, equity, capital FROM equity ORDER BY ts'), a.start, a.as_of) },
+                      paper: paper.ok ? { ...gain(paper.equity, a.start, a.as_of) } : null };
+      }
+      return send(res, 200, t);
     }
     if (p === '/api/backtest') {
       const f = path.join(DATA, 'backtest.json');

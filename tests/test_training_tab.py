@@ -50,6 +50,29 @@ class TrainingView(unittest.TestCase):
         self.assertEqual(r["log"], ["two", "one"])
         self.assertEqual(before, sorted((str(p), p.stat().st_mtime_ns) for p in self.dir.rglob("*")))  # only reads
 
+    def test_account_is_shown_when_there_is_one(self):
+        self.fill()
+        self.assertIsNone(self.view()["account"])
+        self.put("data/account.json", {"capital": 50000, "value": 51000})
+        r = self.view()
+        self.assertEqual((r["account"]["value"], r["repo"]), (51000, "https://github.com/streetsmartops/India-Kite-signal-model"))
+        self.put("data/account.json", "{broken")
+        self.assertFalse(self.view()["ok"])
+
+    def gain(self, points, a, b):
+        rows = json.dumps([dict(zip(("ts", "equity", "capital"), p)) for p in points])
+        js = f"console.log(JSON.stringify(require({json.dumps(str(DASH / 'training.js'))}).gain({rows}, '{a}', '{b}')))"
+        return json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=20, check=True).stdout)
+
+    def test_gain_between_two_closes_leaves_out_added_money(self):
+        pts = [("2026-12-23T10:00+05:30", 1, 20000), ("2026-12-23T15:30+05:30", 19900, 20000),
+               ("2026-12-24T15:30+05:30", 50400, 50000), ("2026-12-28T15:30+05:30", 60000, 50000)]
+        r = self.gain(pts, "2026-12-23", "2026-12-25")  # the 25th has no points: the last close before it counts
+        self.assertEqual((r["value"], r["profit"], r["pct"]), (50400, 500, 1))
+        self.assertEqual(self.gain(pts, "2026-12-23", "2026-12-23")["profit"], 0)
+        self.assertIsNone(self.gain(pts, "2026-12-22", "2026-12-24"))
+        self.assertIsNone(self.gain([(pts[0][0], 5, None)], "2026-12-23", "2026-12-24"))
+
     def test_says_when_it_is_behind(self):
         self.fill()
         self.assertTrue(self.view(due="2026-12-24")["late"])

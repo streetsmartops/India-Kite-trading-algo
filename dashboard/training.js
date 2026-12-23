@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const REPO = 'https://github.com/streetsmartops/India-Kite-signal-model';
 const DAY = /^\d{4}-\d{2}-\d{2}\.json$/;
 const newest = dir => { try { return fs.readdirSync(dir).filter(f => DAY.test(f)).sort().pop() || null; } catch { return null; } };
 const readJson = f => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -24,6 +25,16 @@ function addDays(iso, n) {
   return d.toISOString().slice(0, 10);
 }
 
+// One account's gain between the closes of two days, leaving out money added or withdrawn.
+// points: [{ ts, equity, capital }], oldest first. null if there is no value for both days.
+function gain(points, from, to) {
+  const at = d => points.filter(p => p.ts.slice(0, 10) <= d && p.capital != null).pop();
+  const a = at(from), b = at(to);
+  if (!a || !b) return null;
+  const profit = (b.equity - b.capital) - (a.equity - a.capital);
+  return { value: b.equity, capital: b.capital, profit, pct: profit / b.capital * 100 };
+}
+
 // due: the last trading day whose results should be there by now (YYYY-MM-DD)
 function trainingView(dir, due) {
   if (!fs.existsSync(path.join(dir, 'sigmodel'))) return { ok: false, error: 'The signal-model project was not found on this computer.' };
@@ -33,9 +44,11 @@ function trainingView(dir, due) {
     const every = readJson(path.join(dir, 'config.json')).retrain_every_days;
     let version = '';
     try { version = fs.readFileSync(path.join(dir, 'VERSION'), 'utf8').trim(); } catch {}
+    let account = null;
+    try { account = readJson(path.join(dir, 'data', 'account.json')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     const forecasts = tail(path.join(dir, 'data', 'forecasts.jsonl'), 40).flatMap(l => { try { return [JSON.parse(l)]; } catch { return []; } });
     return {
-      ok: true, version, due, late: !d || d.day < due,
+      ok: true, repo: REPO, account, version, due, late: !d || d.day < due,
       day: d && { day: d.day, lastSession: d.last_session, signals: d.new_signals.length, failed: d.failed.length, record: d.track_record },
       model: m && { trained: m.trained, next: addDays(m.trained, every), every, rows: m.rows, from: m.data_from, to: m.data_to,
                     rules: m.rules, beats: m.clearly_beats, features: m.top_features },
@@ -45,4 +58,4 @@ function trainingView(dir, due) {
     return { ok: false, error: 'The signal-model results could not be read (' + (e.code || e.name) + ').' };
   }
 }
-module.exports = { trainingView };
+module.exports = { trainingView, gain };

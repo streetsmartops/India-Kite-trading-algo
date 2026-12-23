@@ -38,7 +38,7 @@ async function paperView(port, ownPort) {
       config: { max_positions: c.max_positions, exit: { profit_target_pct: c.exit?.profit_target_pct, sell_at_52w_high: c.exit?.sell_at_52w_high !== false },
                 stop_loss_pct: c.execution?.stop_loss_pct ?? null,
                 strategy: { name: st.name || 'sma_crossover', fast_sma: st.fast_sma, slow_sma: st.slow_sma, momentum: st.momentum } },
-      orders: orders.slice(0, 100), equity: equity.map(e => ({ ts: e.ts, equity: e.equity })), events: events.slice(0, 15),
+      orders: orders.slice(0, 100), equity: equity.map(e => ({ ts: e.ts, equity: e.equity, capital: e.capital ?? null })), events: events.slice(0, 15),
     };
   } catch (e) {
     return fail(e.code === 'ECONNREFUSED' ? `No paper app is running on port ${port}.` : `The paper app on port ${port} ${e.message}.`);
