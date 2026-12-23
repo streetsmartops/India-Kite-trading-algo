@@ -241,6 +241,26 @@ const TM_FEAT = { gain_21: '1-month gain', gain_126: '6-month gain', gain_252: '
   vol_20: 'Price swings, 1 month', vol_60: 'Price swings, 3 months', range_14: 'Daily range', volume_ratio: 'Recent volume', turnover_log: 'Money traded per day',
   signals_today: 'Signals that day', nifty_vs_50: 'Nifty against its 50-day average', nifty_gain_21: 'Nifty 1-month gain', nifty_gain_126: 'Nifty 6-month gain',
   nifty_vol_20: 'Nifty price swings', target: 'Size of the target' };
+function showModelAccount(a, cmp) {
+  $('#tmAcctCard').hidden = !a;
+  if (!a) return;
+  $('#tmAcctNote').textContent = `Buys the model's picks at the next open: ${a.per_position_pct}% each, up to ${a.max_positions} stocks, sold at your usual targets. No real orders.`;
+  const row = (name, c) => c && c.value != null
+    ? `<tr><td>${name}</td><td class="n">${inr(c.capital)}</td><td class="n">${inr(c.value)}</td><td class="n ${cls(c.profit)}">${inr(c.profit)}</td><td class="n ${cls(c.pct)}">${pct(c.pct)}</td></tr>`
+    : `<tr><td>${name}</td><td class="muted" colspan="4">No figures for these days</td></tr>`;
+  $('#tmCompare').innerHTML = a.start === a.as_of ? `<div class="msg">Started with ${inr(a.capital)} at the close on ${esc(a.start)}. After the next trading day, a table here compares it with this app and the paper trial.</div>` : `<table><tr><th>Close on ${esc(a.start)} to ${esc(a.as_of)}</th><th class="n">Capital</th><th class="n">Worth</th><th class="n">Gain since the start</th><th class="n">Return</th></tr>`
+    + row('<b>Model</b> (pretend)', { capital: a.capital, value: a.value, profit: a.value - a.capital, pct: a.return_pct })
+    + row(cmp?.own?.live ? 'This app (live)' : 'This app (paper)', cmp?.own) + row('Paper trial', cmp?.paper) + '</table>';
+  $('#tmNext').innerHTML = `<div class="msg">${a.next.length ? `To buy at the next open: <b>${esc(a.next.join(', '))}</b>`
+    : a.positions.length >= a.max_positions ? 'Nothing to buy: every place is taken.'
+      : a.last_signals ? `Nothing to buy at the next open: the model expects no profit from the ${a.last_signals} new signal${a.last_signals > 1 ? 's' : ''}. It buys only what it expects to gain.`
+        : 'Nothing to buy at the next open: no new signals.'}</div>`;
+  $('#tmPos').innerHTML = !a.positions.length ? `<div class="empty">Holding nothing. Cash ${inr(a.cash)}.</div>`
+    : `<table><tr><th>Holding · cash ${inr(a.cash)}</th><th>Bought</th><th class="n">Qty</th><th class="n">Buy price</th><th class="n">Close</th><th class="n">Target</th><th class="n">Gain</th></tr>` + a.positions.map(p =>
+      `<tr><td><b>${esc(p.symbol)}</b>${capBadge(p.size)}</td><td>${esc(p.bought)}</td><td class="n">${p.qty}</td><td class="n">${p.buy.toFixed(2)}</td><td class="n">${p.price.toFixed(2)}</td><td class="n">${p.target.toFixed(2)}</td><td class="n ${cls(p.profit)}">${inr(p.profit)}</td></tr>`).join('') + '</table>';
+  $('#tmTrades').innerHTML = !a.trades.length ? '' : `<table><tr><th>Sold · ${a.trades.length} in all</th><th>Bought</th><th>Sold on</th><th class="n">Qty</th><th class="n">Buy price</th><th class="n">Sell price</th><th class="n">Profit</th></tr>` + a.trades.slice(-20).reverse().map(t =>
+    `<tr><td><b>${esc(t.symbol)}</b>${capBadge(t.size)}</td><td>${esc(t.bought)}</td><td>${esc(t.sold)}</td><td class="n">${t.qty}</td><td class="n">${t.buy.toFixed(2)}</td><td class="n">${t.sell.toFixed(2)}</td><td class="n ${cls(t.profit)}">${inr(t.profit)}</td></tr>`).join('') + '</table>';
+}
 async function loadTraining() {
   let d;
   try { d = await get('/api/training'); } catch (e) { d = { ok: false, error: String(e) }; }
@@ -249,10 +269,12 @@ async function loadTraining() {
   $('#tmMsg').innerHTML = !d.ok ? `<div class="msg w">${esc(d.error)} Your live app is not affected.</div>`
     : d.late ? `<div class="msg w"><b>Behind:</b> no result yet for ${esc(d.due)}. It needs that day's Kite login and the Mac awake at 16:15 or 20:15. Prices are filled in after your next login; signals from missed days are not scored.</div>` : '';
   if (!d.ok) return;
-  $('#tmNote').textContent = `A separate project that scores new buy signals · v${d.version}`;
+  $('#tmNote').innerHTML = `A separate project that scores new buy signals · v${esc(d.version)} · <a href="${esc(d.repo)}" target="_blank" rel="noopener">${esc(d.repo.replace('https://', ''))}</a>`;
+  showModelAccount(d.account, d.compare);
   const rec = day?.record || { saved: 0, finished: 0 };
   $('#tmTiles').innerHTML = [
     tile('Status', d.late ? 'Behind' : 'Up to date', day ? `last run covers ${esc(day.day)}` : 'no daily run yet', d.late ? 'down' : 'up'),
+    ...(d.account ? [tile('Pretend account', inr(d.account.value), `${pct(d.account.return_pct)} on ${inr(d.account.capital)}`, cls(d.account.return_pct))] : []),
     tile('Last trained', m ? esc(m.trained) : '—', m ? `next on or after ${esc(m.next)}` : 'not trained yet'),
     tile('Learned from', m ? m.rows.toLocaleString('en-IN') : '—', m ? `signals, ${esc(m.from.slice(0, 7))} to ${esc(m.to.slice(0, 7))}` : ''),
     tile('New signals', day ? day.signals : '—', day ? `scored for ${esc(day.lastSession)}` : ''),

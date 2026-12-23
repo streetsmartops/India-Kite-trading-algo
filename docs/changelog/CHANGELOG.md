@@ -18,6 +18,14 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.21.0] - 2026-12-23
+### Added
+- **Training Model tab: pretend account.** ₹50,000 that follows the model's picks, with its holdings, sales and next purchases. A table compares it with this app and the paper trial from the same starting day, leaving out capital added or withdrawn. Needs signal model v0.3.0; no real orders.
+- A link to the signal-model repository at the top of the tab.
+- 2 tests (132 in all).
+### Unchanged
+- Trading. No order rule changed.
+
 ## [1.20.0] - 2026-12-23
 ### Added
 - **Training Model tab**, next to Setup & help, behind a new feature flag that is **off** by default (Settings → Feature flags, or `features.training_model`). It shows the status of the separate signal-model project: last run, last and next training, how the model compares with simple rules, the latest scored signals and its log.
