@@ -118,5 +118,5 @@ th,td{{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;font
 <h2>Orders this week ({d['buys']} buys, {d['sells']} sells, {d['failed_orders']} failed · charges {_inr(d['charges_week'])})</h2>
 <table><tr><th>Time</th><th>Side</th><th>Symbol</th><th class=n>Qty</th><th class=n>Price</th><th class=n>P&amp;L</th><th>Status</th><th>Reason</th></tr>{rows}</table>
 <h2>Open positions</h2>
-<table><tr><th>Symbol</th><th class=n>Qty</th><th class=n>Avg</th><th class=n>Last</th><th class=n>52w high (target)</th><th class=n>Return</th></tr>{prow}</table>
+<table><tr><th>Symbol</th><th class=n>Qty</th><th class=n>Avg</th><th class=n>Last</th><th class=n>52w high</th><th class=n>Return</th></tr>{prow}</table>
 </body></html>"""

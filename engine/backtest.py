@@ -1,9 +1,9 @@
 """Daily-bar backtest of the exact same rules, used for the test run.
 
 Each trading day, in this order:
-  1. Sells: a position whose day high reaches the prior 52-week high or its size-class profit target
-     is sold at the lower of the two levels (the one reached first on the way up), or at the open if
-     the stock gapped above it.
+  1. Sells: a position whose day high reaches the size-class profit target is sold there, or at the open if the
+     stock gapped above it. Otherwise, if the day closes at or above the prior 52-week high, it is sold at the
+     close. Daily prices can't show the live app's checks every 90 minutes, so this stands in for them.
   2. Buys: crossovers verified on the previous day's close are bought at today's open, strongest first.
   3. With same_day_exit, every stock bought today is sold at today's close ("Exit today's trades"
      used every day). That result is not saved.
@@ -18,7 +18,7 @@ import pandas as pd
 
 from .broker import delivery_charges
 from .config import DATA, protected_symbols
-from .strategy import evaluate_entry, profit_target_pct, stop_loss_pct
+from .strategy import evaluate_entry, high_52w_minutes, profit_target_pct, stop_loss_pct
 from .universe import cap_classes
 
 BUY_COST = 1.002  # slippage + buy charges, per rupee, when sizing an order
@@ -31,7 +31,9 @@ def run(cfg, hist, start_capital=None, same_day_exit=False):
     hist = {s: df for s, df in hist.items() if s.upper() not in prot}
     warmup = cfg["strategy"]["min_history_days"]
     dates = sorted(set().union(*[set(df.index) for df in hist.values()]))[warmup:]
-    book = {"cash": capital, "pos": {}, "trades": [], "exits_by": {"52w_high": 0, "target": 0}}
+    book = {"cash": capital, "pos": {}, "trades": [], "exits_by": {"target": 0}}
+    if high_52w_minutes(cfg):
+        book["exits_by"]["52w_high"] = 0
     if same_day_exit:
         book["exits_by"]["same_day"] = 0
     if stop_loss_pct(cfg):
@@ -71,19 +73,16 @@ def _sell_at_exits(cfg, hist, book, day):
             continue
         j = df.index.get_loc(day)
         row, p = df.iloc[j], book["pos"][sym]
-        levels = {"52w_high": df["high"].iloc[max(0, j - lookback):j].max()}
-        if p["target"] is not None:
-            levels["target"] = p["target"]
         sl = stop_loss_pct(cfg)
         if sl and row["low"] <= p["px"] * (1 - sl / 100):
             # When a day touches both the stop and a target we can't tell which came first, so assume the
             # stop (the cautious choice). A gap down below the stop is filled at the open.
             _sell(book, sym, day, min(row["open"], p["px"] * (1 - sl / 100)), "stop_loss")
             continue
-        hit = {k: v for k, v in levels.items() if row["high"] >= v}
-        if hit:
-            why = min(hit, key=hit.get)                   # the lower level is reached first on the way up
-            _sell(book, sym, day, max(row["open"], hit[why]), why)  # gap-up: filled at the open
+        if p["target"] is not None and row["high"] >= p["target"]:
+            _sell(book, sym, day, max(row["open"], p["target"]), "target")  # gap-up: filled at the open
+        elif high_52w_minutes(cfg) and row["close"] >= df["high"].iloc[max(0, j - lookback):j].max():
+            _sell(book, sym, day, row["close"], "52w_high")
 
 
 def _sell_all_at_close(hist, book, day):
@@ -152,7 +151,8 @@ def _summary(cfg, hist, book, curve, capital):
         still_open.append({"symbol": sym, "cap": p["cap"], "target_px": round(p["target"], 2) if p["target"] else None,
                            "entry": p["date"], "qty": p["qty"], "entry_px": round(p["px"], 2),
                            "last": round(last, 2), "unrealized": round((last - p["px"]) * p["qty"], 2),
-                           "target_52w": round(float(hist[sym]["high"].iloc[-lookback:].max()), 2)})
+                           "target_52w": round(float(hist[sym]["high"].iloc[-lookback:].max()), 2)
+                           if high_52w_minutes(cfg) else None})
     equity = [c["equity"] for c in curve] or [capital]
     wins = [t for t in trades if t["pnl"] > 0]
     return {"start": curve[0]["date"] if curve else None, "end": curve[-1]["date"] if curve else None,
@@ -165,7 +165,7 @@ def _summary(cfg, hist, book, curve, capital):
                        "per_position_pct": cfg["per_position_pct"], "max_order_value": cfg["execution"]["max_order_value"],
                        "indices": cfg["universe"]["indices"],
                        "profit_target_pct": {c: profit_target_pct(cfg, c) for c in ("large", "mid", "small")},
-                       "stop_loss_pct": stop_loss_pct(cfg),
+                       "stop_loss_pct": stop_loss_pct(cfg), "high_52w_check_minutes": high_52w_minutes(cfg),
                        "protected_excluded": len(cfg.get("protected_symbols", []))},
             "ran_at": pd.Timestamp.now().isoformat(timespec="minutes"),
             "trades": trades, "open_positions": still_open, "curve": curve}

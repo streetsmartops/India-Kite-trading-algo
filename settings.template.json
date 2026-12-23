@@ -20,19 +20,20 @@
   "_help_data_source": "\"auto\" = Kite when logged in, otherwise Yahoo Finance. Or force \"kite\" / \"yahoo\".",
   "data_source": "auto",
   "strategy": {
-    "_help": "BUY when fast_sma crosses above slow_sma on a completed daily candle. SELL at the 52-week high (high_lookback_days sessions) or at the profit target in \"exit\".",
+    "_help": "BUY when fast_sma crosses above slow_sma on a completed daily candle. SELL at the profit target in \"exit\". high_lookback_days = sessions in the 52-week high.",
     "fast_sma": 6,
     "slow_sma": 30,
     "high_lookback_days": 252,
     "min_history_days": 260
   },
   "exit": {
-    "_help": "SELL when the price reaches the 52-week high OR rises this % above the buy price, by market-cap class. Large = Nifty 100, mid = Nifty Midcap 150, small = Nifty Smallcap 250 (and anything outside them). The class is fixed when the stock is bought. Use null to switch a target off.",
+    "_help": "SELL when the price rises this % above the buy price, by market-cap class. Large = Nifty 100, mid = Nifty Midcap 150, small = Nifty Smallcap 250 (and anything outside them). The class is fixed when the stock is bought. Use null to switch a target off. high_52w_check_minutes: also sell a stock that is at its 52-week high, checked only this often from 09:15 (90 = 10:45, 12:15, 13:45, 15:15) to leave room for a breakout; null = never.",
     "profit_target_pct": {
       "large": 4.98,
       "mid": 9.98,
       "small": 19.98
-    }
+    },
+    "high_52w_check_minutes": 90
   },
   "verification": {
     "_help": "Checks a crossover must pass before a BUY. Explained in docs/runbook/RUNBOOK.md, section 5.",
@@ -44,7 +45,7 @@
     "max_crossover_age_sessions": 1
   },
   "execution": {
-    "_help": "How orders are placed. Times are IST. stop_loss_pct: null = no stop-loss (the default), or e.g. 15 to sell after a 15% fall from the buy price (also on the dashboard's Settings tab). margin_reserve: rupees always left untouched; when the free money (algo cash, and in live mode also your Kite equity margin) minus this reserve can't buy a share, the algo stops buying (sells continue).",
+    "_help": "How orders are placed. Times are IST. watch_seconds: between scans, check the prices of the stocks held this often and sell at the profit target (needs Kite prices; 0 = off). stop_loss_pct: null = no stop-loss (the default), or e.g. 15 to sell after a 15% fall from the buy price (also on the dashboard's Settings tab). margin_reserve: rupees always left untouched; when the free money (algo cash, and in live mode also your Kite equity margin) minus this reserve can't buy a share, the algo stops buying (sells continue).",
     "product": "CNC",
     "limit_buffer_pct": 0.5,
     "entry_window_ist": [
@@ -52,6 +53,7 @@
       "15:15"
     ],
     "scan_interval_minutes": 5,
+    "watch_seconds": 10,
     "max_orders_per_day": 10,
     "max_order_value": 15000,
     "margin_reserve": 0,

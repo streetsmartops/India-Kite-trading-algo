@@ -71,8 +71,8 @@ class TestRun(unittest.TestCase):
                 mock.patch.object(backtest, "DATA", Path(tempfile.mkdtemp())):  # don't touch data/backtest.json
             off = backtest.run(cfg_with(), {"X": df})
             on = backtest.run(cfg_with(stop_loss_pct=5), {"X": df})
-        self.assertEqual(set(off["exits_by"]), {"52w_high", "target"})  # unchanged when off
-        self.assertEqual(set(on["exits_by"]), {"52w_high", "target", "stop_loss"})
+        self.assertEqual(set(off["exits_by"]), {"target", "52w_high"})  # no stop-loss when off
+        self.assertEqual(set(on["exits_by"]), {"target", "52w_high", "stop_loss"})
         self.assertEqual((off["params"]["stop_loss_pct"], on["params"]["stop_loss_pct"]), (None, 5.0))
 
 

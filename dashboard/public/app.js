@@ -57,13 +57,19 @@ function lineChart(el, pts, { baseline, baseLabel = 'start' } = {}) {
 
 const CAPL = { large: 'Large', mid: 'Mid', small: 'Small' };
 const capBadge = c => c ? `<span class="capb">${CAPL[c]}</span>` : '';  // size class next to a symbol
-function exitInfo(p) {  // nearer of the 52-week high and the size-class profit target
-  const h52 = p.high_52w || p.high_52w_at_entry;
+const min52 = exit => exit?.high_52w_check_minutes === undefined ? 90 : exit.high_52w_check_minutes || 0;  // 0 = off
+function times52(every) {  // when the 52-week-high checks fall, e.g. 10:45, 12:15, 13:45, 15:15 for 90
+  const t = [];
+  for (let m = 555 + every; every >= 5 && m < 930; m += every) t.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+  return t.length > 6 ? `${t[0]}, ${t[1]} … ${t[t.length - 1]}` : t.join(', ');
+}
+function exitInfo(p) {  // the size-class profit target, or the 52-week high if that is on and nearer
+  const h52 = min52(S?.config.exit) ? p.high_52w || p.high_52w_at_entry : null;
   const t = S?.config.exit?.profit_target_pct || { large: 4.98, mid: 9.98, small: 19.98 };
   const pct = t[p.cap_class || 'small'];
   const tgt = pct ? p.avg_price * (1 + pct / 100) : null;
   const useT = tgt && (!h52 || tgt < h52);
-  return { price: useT ? tgt : h52, kind: useT ? `+${pct}% target` : '52w high', h52, tgt, pct };
+  return { price: useT ? tgt : h52, kind: useT ? `+${pct}% target` : h52 ? '52w high' : 'no target set', h52, tgt, pct };
 }
 function tile(k, v, s = '', c = '') { return `<div class="tile"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="s">${s}</div></div>`; }
 
@@ -205,7 +211,7 @@ async function loadBacktest() {
     tile('Avg hold', (b.avg_hold_days ?? '—') + ' days', 'entry → exit'),
     tile('Still open', b.open_positions.length, 'no exit reached yet'),
     ...(b.exits_by ? [tile('Exits', [b.exits_by.target, b.exits_by['52w_high'], b.exits_by.stop_loss].filter(x => x != null).join(' / '),
-      'profit target / 52w high' + (b.exits_by.stop_loss != null ? ' / stop-loss' : ''))] : []),
+      'profit target' + (b.exits_by['52w_high'] != null ? ' / 52w high' : '') + (b.exits_by.stop_loss != null ? ' / stop-loss' : ''))] : []),
   ].join('');
   const bp = b.params;
   const targets = (bp?.profit_target_pct ? ` · targets L/M/S ${['large', 'mid', 'small'].map(c => bp.profit_target_pct[c] ?? 'off').join('/')}%` : '')
@@ -220,7 +226,7 @@ async function loadBacktest() {
       <td class="n">${t.days}</td><td class="n ${cls(t.pnl)}">${inr(t.pnl)}</td></tr>`).join('') + '</table>';
   $('#btOpen').innerHTML = `<table><tr><th>Symbol</th><th>Entry</th><th class="n">Entry px</th><th class="n">Last</th><th class="n">Sells at</th><th class="n">Unrealized</th></tr>` +
     b.open_positions.map(p => {
-      const sellsAt = p.target_px && p.target_px < p.target_52w ? p.target_px + ' <span class="muted">target</span>'
+      const sellsAt = !p.target_px && !p.target_52w ? '—' : p.target_px && (!p.target_52w || p.target_px < p.target_52w) ? p.target_px + ' <span class="muted">target</span>'
                                                                 : p.target_52w + ' <span class="muted">52w</span>';
       return `<tr>
         <td><b>${esc(p.symbol)}</b>${capBadge(p.cap)}</td><td>${p.entry}</td>
@@ -235,10 +241,10 @@ function loadSetup() {
   <h3>How the algo trades</h3>
   <ul><li><b>Universe:</b> ${esc(S?.meta.universe_size || '')} stocks — NSE lists: ${esc((c.universe?.indices || []).join(', '))}, minus protected holdings.</li>
   <li><b>Buy:</b> SMA ${c.strategy?.fast_sma} crosses above SMA ${c.strategy?.slow_sma} on a <i>completed</i> daily candle, and passes every verification check (fresh data, recomputed SMAs agree, spread ≥ ${c.verification?.min_sma_spread_pct}%, close and live price above SMA${c.strategy?.slow_sma}, liquidity ≥ ₹${c.verification?.min_avg_turnover_cr} Cr/day, price ≤ ${c.verification?.max_pct_of_52w_high}% of 52w high).</li>
-  <li><b>Sell:</b> live price reaches the stock's 52-week high <b>or</b> its profit target: large cap +${c.exit?.profit_target_pct?.large ?? 4.98}%, mid cap +${c.exit?.profit_target_pct?.mid ?? 9.98}%, small cap +${c.exit?.profit_target_pct?.small ?? 19.98}% above the buy price (large = Nifty 100, mid = Midcap 150, small = Smallcap 250 and others; fixed at purchase).${c.execution?.stop_loss_pct ? ` Also when it falls ${c.execution.stop_loss_pct}% below the buy price (stop-loss).` : ' No stop-loss.'}</li>
+  <li><b>Sell:</b> live price reaches its profit target: large cap +${c.exit?.profit_target_pct?.large ?? 4.98}%, mid cap +${c.exit?.profit_target_pct?.mid ?? 9.98}%, small cap +${c.exit?.profit_target_pct?.small ?? 19.98}% above the buy price (large = Nifty 100, mid = Midcap 150, small = Smallcap 250 and others; fixed at purchase).${min52(c.exit) ? ` Also at the 52-week high, checked every ${min52(c.exit)} minutes (${times52(min52(c.exit))}).` : ''}${c.execution?.stop_loss_pct ? ` Also when it falls ${c.execution.stop_loss_pct}% below the buy price (stop-loss).` : ' No stop-loss.'}</li>
   <li><b>Protected CORE holdings (never bought, never sold):</b> ${esc((c.protected_symbols || []).join(', ') || 'none')}</li>
   <li><b>Sizing:</b> up to ${c.max_positions} positions, ${c.per_position_pct}% of equity each (max ₹${c.execution?.max_order_value}), CNC delivery, limit orders ±${c.execution?.limit_buffer_pct}% around last price.</li>
-  <li><b>Schedule:</b> weekdays 09:15–15:30 IST, scans every ${c.execution?.scan_interval_minutes} min; entries ${esc((c.execution?.entry_window_ist || []).join('–'))}. Holidays from <code>data/holidays.json</code>.</li></ul>
+  <li><b>Schedule:</b> weekdays 09:15–15:30 IST, scans every ${c.execution?.scan_interval_minutes} min${(c.execution?.watch_seconds ?? 10) ? `, held stocks checked against their target every ${Math.max(3, c.execution?.watch_seconds ?? 10)} s in between` : ''}; entries ${esc((c.execution?.entry_window_ist || []).join('–'))}. Holidays from <code>data/holidays.json</code>.</li></ul>
   <h3>Going live (you do these steps)</h3>
   <ol><li>Create a Kite Connect app at <b>developers.kite.trade</b>. Set its redirect URL to <code>http://127.0.0.1:5006/api/kite/callback</code>.</li>
   <li>Copy <code>.env.example</code> to <code>.env</code>, fill <code>KITE_API_KEY</code> and <code>KITE_API_SECRET</code>.</li>
@@ -509,7 +515,7 @@ async function openSymbol(sym) {
     + (d.target ? ` · <b>profit target ${d.target.price.toFixed(2)}</b> (+${d.target.pct}% on buy)` : '') +
     (d.last_bullish_cross ? ` · last bullish cross <b>${d.last_bullish_cross}</b>` : '') + ` · data: ${esc(d.source)}`;
   $('#tvLegend').innerHTML = `<span><i style="background:var(--series-1)"></i>Close</span><span><i style="background:var(--series-2)"></i>SMA ${d.fast}</span>` +
-    `<span><i style="background:var(--series-3)"></i>SMA ${d.slow}</span><span><i class="dash"></i>52-week high (sell level)</span>` +
+    `<span><i style="background:var(--series-3)"></i>SMA ${d.slow}</span><span><i class="dash"></i>52-week high${d.sells_at_52w_high ? ' (sell level)' : ''}</span>` +
     (d.target ? '<span><i style="border-top:2px dotted var(--good);height:0;background:none"></i>Profit target (sell level)</span>' : '') +
     `<span>● bullish cross</span><span>▲ algo buy · ▼ algo sell</span>`;
   tvChart($('#tvChart'), d);
@@ -571,8 +577,13 @@ function tvChart(el, d) {
 }
 
 // ---------- Settings tab
-const NUMS = ['starting_capital', 'max_positions', 'max_orders_per_day', 'max_order_value', 'fast_sma', 'slow_sma', 'target_large', 'target_mid', 'target_small'];
-const fmtV = v => v == null ? 'off' : Array.isArray(v) ? (v.length ? v.join(', ') : 'none') : typeof v === 'number' ? v.toLocaleString('en-IN') : esc(v);
+const NUMS = ['starting_capital', 'max_positions', 'max_orders_per_day', 'max_order_value', 'fast_sma', 'slow_sma', 'target_large', 'target_mid', 'target_small', 'high_52w_check_minutes'];
+const fmtV = v => v == null || v === false ? 'off' : v === true ? 'on' : Array.isArray(v) ? (v.length ? v.join(', ') : 'none') : typeof v === 'number' ? v.toLocaleString('en-IN') : esc(v);
+
+function show52Times() {
+  const n = Number($('#setForm').elements.high_52w_check_minutes.value);
+  $('#set52wTimes').textContent = n >= 5 ? `Checks at ${times52(n)}` : n ? 'At least 5' : 'Off: sold only at the targets above';
+}
 
 async function loadSettings() {
   const d = await get('/api/settings');
@@ -580,6 +591,7 @@ async function loadSettings() {
   SET.data = d; SET.tags = d.values.protected_symbols.slice(); SET.dirty = false;
   const f = $('#setForm');
   NUMS.forEach(k => { f.elements[k].value = d.values[k] ?? ''; f.elements[k].classList.remove('bad'); });
+  show52Times();
   // Stop-loss: the "No stop-loss" tick-box switches it off (saved as null) and greys out the number
   f.elements.stop_loss_pct.value = d.values.stop_loss_pct ?? '';
   $('#setNoStop').checked = d.values.stop_loss_pct == null;
@@ -684,6 +696,7 @@ $('#tagBox').onclick = e => { if (e.target.id === 'tagBox') $('#tagIn').focus();
 $('#setForm').addEventListener('input', e => {
   if (e.target.closest('#setReviewBody')) return;  // the confirm checkboxes / CONFIRM box are not setting edits
   if (e.target.id !== 'tagIn') markDirty(); if (e.target.name === 'idx') uniCount();
+  if (e.target.name === 'high_52w_check_minutes') show52Times();
 });
 $('#setReset').onclick = () => loadSettings();
 $('#setNoStop').addEventListener('change', () => {

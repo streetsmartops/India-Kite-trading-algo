@@ -7,7 +7,7 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="logo">◢</span><div><h1>Kite SMA Algo · India</h1><div class="sub">SMA <span id="smaSub">6/30</span> crossover → buy · 52-week high or profit target → sell · NSE · <span id="ver"></span></div></div></div>
+  <div class="brand"><span class="logo">◢</span><div><h1>Kite SMA Algo · India</h1><div class="sub">SMA <span id="smaSub">6/30</span> crossover → buy · profit target → sell · NSE · <span id="ver"></span></div></div></div>
   <div class="badges" id="badges"></div>
   <div class="actions">
     <button id="btnScan" class="primary">Run scan now</button>
@@ -59,7 +59,7 @@
   </section>
   <section id="positions" class="tab">
     <div class="subtabs" id="posTabs" role="tablist"><button type="button" data-sub="posOpen" class="on">Open positions</button><button type="button" data-sub="posProt">Protected stocks</button><button type="button" data-sub="posExit" class="bad-tab">Exit all trades except Protected · kill switch</button></div>
-    <div id="posOpen" class="sub on"><div class="card"><div class="card-h"><h2>Open positions</h2><span class="muted">Each sells automatically at its 52-week high or its size-class profit target, whichever comes first. To sell one yourself, pick it under <b>Square off</b>.</span><button type="button" class="danger" id="btnSquare" disabled>Square off</button></div><div id="posFull"></div></div></div>
+    <div id="posOpen" class="sub on"><div class="card"><div class="card-h"><h2>Open positions</h2><span class="muted">Each sells automatically at the price under <b>Sells at</b>. To sell one yourself, pick it under <b>Square off</b>.</span><button type="button" class="danger" id="btnSquare" disabled>Square off</button></div><div id="posFull"></div></div></div>
     <div id="posProt" class="sub">
       <div class="prot-head"><span class="muted" id="protStatus">Open this tab to read your protected stocks from Kite.</span><button type="button" id="protRefresh">Refresh</button></div>
       <div class="prot-grid">
@@ -114,11 +114,16 @@
             <label>Slow SMA (days)<input type="number" name="slow_sma" min="3" max="200" step="1"><small>Default 30. Must be bigger than Fast.</small></label>
           </div>
           <h2 style="margin-top:14px">Sell targets</h2>
-          <div class="muted" style="margin:2px 0 8px">Sell at the 52-week high <b>or</b> when the price is this % above the buy price, by company size. Leave blank to switch a target off.</div>
+          <div class="muted" style="margin:2px 0 8px">Sell when the price is this % above the buy price, by company size. Leave blank to switch a target off.</div>
           <div class="fields three">
             <label>Large cap %<input type="number" name="target_large" min="0.5" max="100" step="0.01"><small>Nifty 100</small></label>
             <label>Mid cap %<input type="number" name="target_mid" min="0.5" max="100" step="0.01"><small>Midcap 150</small></label>
             <label>Small cap %<input type="number" name="target_small" min="0.5" max="100" step="0.01"><small>Smallcap 250 + others</small></label>
+          </div>
+          <h2 style="margin-top:14px">52-week high</h2>
+          <div class="muted" style="margin:2px 0 8px">Also sell a stock that is at or above its 52-week high, but look only this often, so a breakout has time to run. Leave blank to switch it off.</div>
+          <div class="fields three">
+            <label>Check every (minutes)<input type="number" name="high_52w_check_minutes" min="5" max="360" step="1" placeholder="off"><small id="set52wTimes"></small></label>
           </div>
           <h2 style="margin-top:14px">Stop-loss</h2>
           <div class="muted" style="margin:2px 0 8px">Optional: also sell when the price falls this % below the buy price. Off by default. In past test runs, tight stop-losses lost money: try a level on the Test run tab first.</div>
