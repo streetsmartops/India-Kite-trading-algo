@@ -83,11 +83,28 @@
     <iframe id="repFrame" class="repframe" title="Weekly report"></iframe>
   </section>
   <section id="backtest" class="tab">
+    <div class="subtabs" id="btTabs" role="tablist"><button type="button" data-sub="btPast" class="on">Past prices</button><button type="button" data-sub="btPaper">Paper trial</button></div>
+    <div id="btPast" class="sub on">
     <div class="tiles" id="btTiles"></div>
     <div class="card"><div class="card-h"><h2>Test run equity (historical replay of the same rules)</h2><span class="muted" id="btNote"></span><button id="btnBacktest">Re-run test run (3 years)</button></div><div id="btChart" class="chart"></div></div>
     <div class="grid2">
       <div class="card"><div class="card-h"><h2>Closed trades</h2></div><div id="btTrades" class="scroll"></div></div>
       <div class="card"><div class="card-h"><h2>Still open at end of test</h2></div><div id="btOpen" class="scroll"></div></div>
+    </div>
+    </div>
+    <div id="btPaper" class="sub">
+      <div class="prot-head"><span><span class="pill g">PAPER</span> <span class="muted" id="ppNote">A separate app trading with pretend money.</span></span><a id="ppOpenApp" target="_blank" rel="noopener" hidden>Open the paper app</a></div>
+      <div class="msg w">View only. The buttons at the top of this page (Run scan, Pause, Exit all trades) act on <b>this</b> app, not on the paper app.</div>
+      <div id="ppMsg"></div>
+      <div id="ppBody" hidden>
+        <div class="tiles" id="ppTiles"></div>
+        <div class="card"><div class="card-h"><h2>Paper equity</h2><span class="muted" id="ppRules"></span></div><div id="ppChart" class="chart"></div></div>
+        <div class="card"><div class="card-h"><h2>Paper positions</h2><span class="muted">View only. None of these are in your Kite account.</span></div><div id="ppPos" class="scroll"></div></div>
+        <div class="grid2">
+          <div class="card"><div class="card-h"><h2>Paper orders</h2></div><div id="ppOrders" class="scroll"></div></div>
+          <div class="card"><div class="card-h"><h2>Latest from its log</h2></div><div id="ppLog" class="scroll"></div></div>
+        </div>
+      </div>
     </div>
   </section>
   <section id="settings" class="tab">

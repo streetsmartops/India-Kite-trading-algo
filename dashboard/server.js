@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
+const { paperView } = require('./paper');
 
 const ROOT = path.resolve(__dirname, '..');
 const DATA = path.join(ROOT, 'data');
@@ -13,6 +14,7 @@ const WIN = process.platform === 'win32';
 const PY = WIN ? path.join(ROOT, '.venv', 'Scripts', 'python.exe') : path.join(ROOT, '.venv', 'bin', 'python');
 const PY_ENV = { ...process.env, PYTHONUTF8: '1' };  // settings/.env are UTF-8 (₹); Windows defaults to cp1252
 const PORT = Number(process.env.PORT || 5006);
+const PAPER_PORT = Number(process.env.PAPER_PORT || 5008);  // the paper-trading app shown on Test run -> Paper trial
 const PUB = path.join(__dirname, 'public');
 
 // settings.json = your private settings; config.json = legacy name; template as last resort
@@ -204,6 +206,7 @@ http.createServer(async (req, res) => {
     if (p === '/api/orders') return send(res, 200, q('SELECT * FROM orders ORDER BY id DESC LIMIT 300'));
     if (p === '/api/signals') return send(res, 200, q('SELECT * FROM signals ORDER BY id DESC LIMIT 300'));
     if (p === '/api/events') return send(res, 200, q('SELECT * FROM events ORDER BY id DESC LIMIT 200'));
+    if (p === '/api/paper' && req.method === 'GET') return send(res, 200, await paperView(PAPER_PORT, PORT));  // view only
     if (p === '/api/backtest') {
       const f = path.join(DATA, 'backtest.json');
       return send(res, 200, fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null);

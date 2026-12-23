@@ -18,6 +18,15 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.19.0] - 2026-12-23
+### Added
+- **Test run → Paper trial.** A sub-tab that shows a separate paper-trading app running on the same computer: its equity, return, positions, orders and latest log lines, with a link to open it. The test run on past prices is now under **Past prices**.
+  - View only: the dashboard sends nothing but reads, only to this computer, and an app that isn't in paper mode is never shown.
+  - It looks on port 5008; set `PAPER_PORT` for the dashboard to change that. With no paper app running, the tab says so and nothing else changes.
+- 4 tests (126 in all).
+### Unchanged
+- Trading. No engine file, setting or order rule changed.
+
 ## [1.18.0] - 2026-12-23
 ### Added
 - **Held stocks are checked every 10 seconds between scans, and sold at once if they reach their profit target.** Before, a price that touched the target and fell back between two 5-minute scans was missed.
