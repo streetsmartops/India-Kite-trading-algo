@@ -119,7 +119,7 @@ The engine starts by itself at 09:10 on weekdays. Open the dashboard whenever yo
 | **Signals** | Every crossover seen. Click a row to see all 9 verification checks |
 | **Orders** | Every paper/live order with fill, charges, P&L and reason |
 | **Weekly reports** | All weekly reports, plus a button to generate the current week's now. Week return leaves out capital you add or withdraw |
-| **Test run** | Backtest equity curve, closed trades and open positions, the settings it used, and a **Re-run test run** button |
+| **Test run** | Backtest equity curve, closed trades and open positions, the settings it used, and a **Re-run test run** button. These are under **Past prices**; **Paper trial** next to it shows a separate paper-trading app running on this computer (view only: equity, positions, orders, log). It looks on port 5008, or on `PAPER_PORT` if that environment variable is set for the dashboard, and shows only an app that is in paper mode |
 | **Settings** | Change protected holdings, capital, limits, SMA lengths, sell targets, the optional stop-loss (with a **No stop-loss** tick-box) and index lists without editing files, lock them with feature flags, and **reset the app** to start fresh ([section 5.0](#50-change-settings-from-the-dashboard-easiest)) |
 | **Setup & help** | The active rules and the go-live steps |
 

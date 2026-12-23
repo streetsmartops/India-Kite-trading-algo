@@ -188,6 +188,50 @@ async function loadOrders() {
       <td>${esc(x.status)}</td><td class="muted">${esc(x.reason)}</td></tr>`).join('') + '</table>';
 }
 
+// ---------- Test run -> Paper trial: a view of the separate paper-trading app. It never sends anything but reads.
+document.querySelectorAll('#btTabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#btTabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('#backtest .sub').forEach(x => x.classList.toggle('on', x.id === b.dataset.sub));
+  load('backtest');
+});
+const PAPER_STRATS = { sma_crossover: 'SMA crossover', ichimoku: 'Ichimoku Cloud', rsi: 'RSI pullback', momentum: '6-month momentum' };
+async function loadPaper() {
+  let d;
+  try { d = await get('/api/paper'); } catch (e) { d = { ok: false, error: String(e) }; }
+  $('#ppBody').hidden = !d.ok;
+  $('#ppMsg').innerHTML = d.ok ? '' : `<div class="msg w">${esc(d.error)} Your live app is not affected.</div>`;
+  $('#ppOpenApp').hidden = !d.ok;
+  if (!d.ok) { $('#ppNote').textContent = 'A separate app trading with pretend money.'; return; }
+  $('#ppOpenApp').href = `http://localhost:${Number(d.port)}`;
+  const k = d.kpi, c = d.config, st = c.strategy, t = c.exit.profit_target_pct || {}, when = s => s ? String(s).slice(0, 16).replace('T', ' ') : 'none yet';
+  $('#ppNote').textContent = `${PAPER_STRATS[st.name] || st.name} · pretend money, separate app v${d.version} · last scan ${when(d.lastScan)}` + (d.paused ? ' · PAUSED' : '');
+  $('#ppRules').textContent = (["sma_crossover", "momentum"].includes(st.name) ? `SMA ${st.fast_sma}/${st.slow_sma}` : PAPER_STRATS[st.name] || st.name)
+    + (st.name === 'momentum' && st.momentum ? `, biggest ${st.momentum.gain_days}-day gain first` + (st.momentum.market_sma ? `, Nifty 50 above its ${st.momentum.market_sma}-day average` : '') : '')
+    + ` · targets ${['large', 'mid', 'small'].map(x => t[x] ?? 'off').join('/')}%` + (c.exit.sell_at_52w_high ? ' or 52w high' : '') + (c.stop_loss_pct ? ` · stop-loss −${c.stop_loss_pct}%` : ' · no stop-loss');
+  $('#ppTiles').innerHTML = [
+    tile('Paper equity', inr(k.equity), `from ${inr(k.start)}`),
+    tile('Return', pct(k.returnPct), 'open positions included', cls(k.returnPct)),
+    tile('Unrealized P&L', inr(k.unrealized), 'on open positions', cls(k.unrealized)),
+    tile('Realized P&L', inr(k.realized), `${k.closedTrades} closed trades`, cls(k.realized)),
+    tile('Positions', `${k.openPositions} / ${c.max_positions}`, `cash ${inr(k.cash)}`),
+    tile('Win rate', k.winRate == null ? '—' : k.winRate.toFixed(0) + '%', 'closed trades only'),
+  ].join('');
+  if (d.equity.length > 1) lineChart($('#ppChart'), d.equity.map(e => ({ x: e.ts.slice(0, 16).replace('T', ' '), y: e.equity })), { baseline: k.start });
+  else $('#ppChart').innerHTML = '<div class="empty">No equity history yet.</div>';
+  $('#ppPos').innerHTML = !d.positions.length ? '<div class="empty">The paper app holds nothing.</div>' :
+    '<table><tr><th>Symbol</th><th class="n">Qty</th><th class="n">Avg</th><th class="n">Last</th><th class="n">P&amp;L</th><th class="n">Target</th><th>Since</th><th>Bought by</th></tr>' + d.positions.map(p => {
+      const last = p.last_price || p.avg_price, pnl = (last - p.avg_price) * p.qty, tp = t[p.cap_class || 'small'];
+      return `<tr><td><b>${esc(p.symbol)}</b>${capBadge(p.cap_class)}</td><td class="n">${p.qty}</td><td class="n">${p.avg_price.toFixed(2)}</td><td class="n">${last.toFixed(2)}</td>
+        <td class="n ${cls(pnl)}">${inr(pnl)} <span class="muted">${pct((last / p.avg_price - 1) * 100)}</span></td><td class="n">${tp ? (p.avg_price * (1 + tp / 100)).toFixed(2) : '—'}</td>
+        <td>${esc(p.entry_date)}</td><td class="muted">${esc(PAPER_STRATS[p.strategy] || p.strategy || '')}</td></tr>`;
+    }).join('') + '</table>';
+  $('#ppOrders').innerHTML = !d.orders.length ? '<div class="empty">No paper orders yet.</div>' :
+    '<table><tr><th>Time</th><th>Side</th><th>Symbol</th><th class="n">Qty</th><th class="n">Fill</th><th class="n">P&amp;L</th></tr>' + d.orders.map(x =>
+      `<tr title="${esc(x.reason)}"><td>${esc(when(x.ts))}</td><td><span class="pill ${x.side === 'BUY' ? 'b' : 'g'}">${esc(x.side)}</span></td><td><b>${esc(x.symbol)}</b></td>
+        <td class="n">${x.qty}</td><td class="n">${x.fill_price ? x.fill_price.toFixed(2) : '—'}</td><td class="n ${cls(x.pnl)}">${x.pnl == null ? '' : inr(x.pnl)}</td></tr>`).join('') + '</table>';
+  $('#ppLog').innerHTML = '<table>' + d.events.map(e => `<tr><td class="muted" style="white-space:nowrap">${esc(when(e.ts))}</td><td>${esc(e.msg)}</td></tr>`).join('') + '</table>';
+}
+
 async function loadReports() {
   const r = await get('/api/reports');
   $('#repList').innerHTML = !r.length ? '<div class="empty">No reports yet. One is generated automatically after the last session of each week.</div>' :
@@ -262,7 +306,7 @@ async function load(tab) {
   if (tab === 'signals') await loadSignals();
   if (tab === 'orders') await loadOrders();
   if (tab === 'reports') await loadReports();
-  if (tab === 'backtest') await loadBacktest();
+  if (tab === 'backtest') await ($('#btPaper').classList.contains('on') ? loadPaper() : loadBacktest());
   if (tab === 'setup') loadSetup();
 }
 const cur = () => document.querySelector('#tabs button.on').dataset.tab;
