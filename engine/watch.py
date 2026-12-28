@@ -38,16 +38,42 @@ class Watcher:
             store.log(f"Price check between scans stopped: {e}. The next scan carries on as usual.", "WARN")
         time.sleep(max(0, end - time.monotonic()))
 
-    def _watch(self, cfg, end):
-        every = watch_seconds(cfg)
-        src = get_source(cfg) if every and store.positions() else None
+    def during_download(self, cfg):
+        """A function for daily_history to call after every stock, so holdings are still checked every few seconds
+        while a long download runs. None if there is nothing to check."""
+        every, (src, broker) = watch_seconds(cfg), self._source(cfg)
+        if not broker:
+            return None
+        state = {"next": 0.0, "told": False}
+
+        def tick():
+            if time.monotonic() < state["next"]:
+                return
+            state["next"] = time.monotonic() + every
+            if KILL_SWITCH.exists() or not is_market_open():
+                return
+            try:
+                self.check(cfg, src, broker)
+                state["next"] = time.monotonic() + every
+            except Exception as e:  # never stops the download; try again a little later
+                state["next"] = time.monotonic() + 3 * every
+                if not state["told"]:
+                    state["told"] = True
+                    store.log(f"Price check during the download failed: {e}. Trying again.", "WARN")
+        return tick
+
+    def _source(self, cfg):
+        """(prices, broker) for checking, or (None, None) when there is nothing to check or no way to sell."""
+        src = get_source(cfg) if watch_seconds(cfg) and store.positions() else None
         if not isinstance(src, KiteData):
-            return
+            return None, None
         if cfg.get("mode") != "live":
-            broker = PaperBroker()
-        elif live_enabled(cfg):
-            broker = KiteBroker(src.kite, src, cfg)
-        else:
+            return src, PaperBroker()
+        return (src, KiteBroker(src.kite, src, cfg)) if live_enabled(cfg) else (None, None)
+
+    def _watch(self, cfg, end):
+        every, (src, broker) = watch_seconds(cfg), self._source(cfg)
+        if not broker:
             return
         failed = 0
         while time.monotonic() + every < end:

@@ -52,7 +52,7 @@ def _block_buys(why, skipped, kind="margin"):
         notify("Kite SMA Algo: buys stopped", why[:120])
 
 
-def cycle(cfg, force=False):
+def cycle(cfg, force=False, watcher=None):
     """One scan, run every 5 minutes while the market is open:
 
       1. pick the broker: paper, live, or none (live without a login or confirmation = watch only)
@@ -62,6 +62,7 @@ def cycle(cfg, force=False):
       4. BUY verified crossovers, while there are free slots, money and order budget
       5. save the account value and the scan's details for the dashboard
 
+    watcher: checks the holdings' prices while step 2 downloads, which takes minutes once a day.
     Returns the account value (cash + holdings at the latest price)."""
     store.init(cfg["starting_capital"])
     started = time.time()
@@ -73,10 +74,8 @@ def cycle(cfg, force=False):
     can_trade = broker is not None and not paused
 
     protected = protected_symbols(cfg)
-    uni = build_universe(cfg["universe"].get("indices") or ["NIFTY50"], cfg["universe"]["refresh_days"], exclude=protected)
-    syms = [u["symbol"] for u in uni["symbols"]]
-    held = {p["symbol"] for p in store.positions()}
-    hist = daily_history(src, sorted(set(syms) | held))
+    uni, syms, wanted = _stocks(cfg, protected)
+    hist = daily_history(src, wanted, between=watcher.during_download(cfg) if watcher and can_trade else None)
     caps = cap_classes()
 
     _sell_check(cfg, src, broker if can_trade else None, hist, caps, protected)
@@ -91,6 +90,43 @@ def cycle(cfg, force=False):
     store.set_meta("universe_sources", json.dumps(uni["sources"]))
     store.set_meta("last_cycle_secs", round(time.time() - started, 1))
     return equity
+
+
+def _stocks(cfg, protected):
+    """(the stock lists, the symbols to scan, those plus the ones held)"""
+    uni = build_universe(cfg["universe"].get("indices") or ["NIFTY50"], cfg["universe"]["refresh_days"], exclude=protected)
+    syms = [u["symbol"] for u in uni["symbols"]]
+    return uni, syms, sorted(set(syms) | {p["symbol"] for p in store.positions()})
+
+
+class _MarketOpened(Exception):
+    pass
+
+
+def _prepare(open_dt):
+    """Before the open: download the day's price history as soon as you have logged in to Kite, so the first scan
+    is quick. Whatever is missing at the open is downloaded by that scan."""
+    def stop_at_open():
+        if now_ist() >= open_dt:
+            raise _MarketOpened
+
+    told = False
+    while now_ist() < open_dt:
+        try:
+            cfg = load_config()
+            src = get_source(cfg)
+            if isinstance(src, KiteData):
+                hist = daily_history(src, _stocks(cfg, protected_symbols(cfg))[2], between=stop_at_open)
+                store.log(f"Ready for the open: price history of {len(hist)} stocks downloaded.")
+                break
+        except _MarketOpened:
+            break
+        except Exception as e:  # e.g. no login yet; keep trying until the open
+            if not told:
+                told = True
+                store.log(f"Preparing for the open: {e}. Trying again.", "WARN")
+        time.sleep(max(0, min(20, (open_dt - now_ist()).total_seconds())))
+    time.sleep(max(0, (open_dt - now_ist()).total_seconds()))
 
 
 def _pick_broker(cfg, src):
@@ -303,7 +339,7 @@ def run_day(cfg):
     close_dt = datetime.combine(now_ist().date(), CLOSE, IST)
     open_dt = datetime.combine(now_ist().date(), OPEN, IST)
     if now_ist() < open_dt:
-        time.sleep((open_dt - now_ist()).total_seconds())
+        _prepare(open_dt)
     store.set_meta("engine_state", "running")
     store.log("Trading day started.")
     interval = cfg["execution"]["scan_interval_minutes"] * 60
@@ -315,7 +351,7 @@ def run_day(cfg):
             except Exception as e:  # half-edited or broken file: keep the last good settings
                 store.log(f"settings.json could not be read ({e}); using the previous settings.", "WARN")
             if is_market_open():
-                cycle(cfg)
+                cycle(cfg, watcher=watcher)
         except Exception as e:
             store.log(f"Cycle error: {e}\n{traceback.format_exc()[-800:]}", "ERROR")
             if "token" in str(e).lower():

@@ -2,22 +2,27 @@
 Kite Connect historical-data entitlement); otherwise Yahoo Finance (free, ~15 min delayed)."""
 import json
 import logging
+import os
 import pickle
+import random
 import time
 from datetime import timedelta
 
 import pandas as pd
 
 from .config import DATA, TOKEN_FILE
+from .lock import order_lock
 from .market_hours import now_ist, is_market_open
 
 logging.getLogger("yfinance").setLevel(logging.CRITICAL)
 CACHE = DATA / "cache"
+SAVE_EVERY = 25       # stocks downloaded from Kite between saves
+HISTORY_GAP = 0.35    # seconds between requests: Kite allows 3 history requests a second
+HISTORY_RETRIES = (1, 3, 6)  # seconds to wait before asking again
 
 
 def kite_client():
     """Return an authenticated KiteConnect or None."""
-    import os
     key = os.environ.get("KITE_API_KEY")
     if not key or not TOKEN_FILE.exists():
         return None
@@ -103,11 +108,24 @@ class KiteData:
 
     def tokens(self):
         if self._tokens is None:
-            self._tokens = {i["tradingsymbol"]: i for i in self.kite.instruments("NSE")
+            self._tokens = {i["tradingsymbol"]: i for i in self._ask(self.kite.instruments, "NSE")
                             if i["segment"] == "NSE" and i["instrument_type"] == "EQ"}
         return self._tokens
 
-    def history(self, symbols, period="2y"):
+    @staticmethod
+    def _ask(request, *args):
+        """Send a download request. A slow or busy Kite is asked again; a refusal is not."""
+        for wait in (*HISTORY_RETRIES, None):
+            try:
+                return request(*args)
+            except Exception as e:
+                text = f"{type(e).__name__} {e}".lower()
+                if wait is None or any(w in text for w in ("permission", "insufficient", "token")):
+                    raise
+                time.sleep(wait)
+
+    def history(self, symbols, period="2y", between=None):
+        """between: called after every stock, e.g. to check the prices of the stocks held."""
         days = 800 if period == "2y" else 1100
         frm, to = now_ist().date() - timedelta(days=days), now_ist().date()
         out = {}
@@ -116,13 +134,15 @@ class KiteData:
                 t = self.tokens().get(s)
                 if not t:
                     continue
-                rows = self.kite.historical_data(t["instrument_token"], frm, to, "day")
+                asked = time.monotonic()
+                rows = self._ask(self.kite.historical_data, t["instrument_token"], frm, to, "day")
                 df = pd.DataFrame(rows)
-                if df.empty:
-                    continue
-                df.index = pd.to_datetime(df["date"]).dt.tz_localize(None)
-                out[s] = df[["open", "high", "low", "close", "volume"]]
-                time.sleep(0.35)  # Kite historical limit: 3 req/s
+                if not df.empty:
+                    df.index = pd.to_datetime(df["date"]).dt.tz_localize(None)
+                    out[s] = df[["open", "high", "low", "close", "volume"]]
+                time.sleep(max(0, HISTORY_GAP - (time.monotonic() - asked)))
+                if between:
+                    between()
             return out
         except Exception as e:  # no historical entitlement -> fall back to Yahoo for candles
             if "permission" in str(e).lower() or "insufficient" in str(e).lower():
@@ -152,15 +172,39 @@ def get_source(cfg):
     return YahooData()
 
 
-def daily_history(src, symbols, period="2y", use_cache=True):
-    """Completed daily candles, cached once per day per source."""
-    key = CACHE / f"hist_{src.name}_{period}_{now_ist().date().isoformat()}.pkl"
-    cached = pickle.loads(key.read_bytes()) if use_cache and key.exists() else {}
-    missing = [s for s in symbols if s not in cached]
-    if missing:
-        cached.update(src.history(missing, period))
-        key.write_bytes(pickle.dumps(cached))
-        for old in CACHE.glob(f"hist_{src.name}_{period}_*.pkl"):
+def _read(key):
+    return pickle.loads(key.read_bytes()) if key.exists() else {}
+
+
+def _save(key, new, pattern):
+    """Add these stocks to the day's file. Several processes may save at once, so merge under a lock."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    with order_lock(wait=30, name="history.lock"):
+        merged = {**_read(key), **new}
+        tmp = key.with_suffix(".tmp")
+        tmp.write_bytes(pickle.dumps(merged))
+        os.replace(tmp, key)  # never leaves a half-written file
+        for old in CACHE.glob(pattern):
             if old != key:
                 old.unlink()
+    return merged
+
+
+def daily_history(src, symbols, period="2y", use_cache=True, between=None):
+    """Completed daily candles, cached once per day per source.
+
+    From Kite, 750 stocks take about 5 minutes, so progress is saved along the way: after an error, or when another
+    scan is downloading too, only the stocks still missing are asked for."""
+    key = CACHE / f"hist_{src.name}_{period}_{now_ist().date().isoformat()}.pkl"
+    pattern = f"hist_{src.name}_{period}_*.pkl"
+    cached = _read(key) if use_cache else {}
+    missing = [s for s in symbols if s not in cached]
+    if missing and isinstance(src, KiteData):
+        random.shuffle(missing)  # two scans at once then share the work instead of asking for the same stocks
+        while missing:
+            part, missing = missing[:SAVE_EVERY], missing[SAVE_EVERY:]
+            cached = {**cached, **_save(key, src.history(part, period, between), pattern)}
+            missing = [s for s in missing if s not in cached]
+    elif missing:
+        cached = {**cached, **_save(key, src.history(missing, period), pattern)}
     return {s: _strip_partial(cached[s]) for s in symbols if s in cached}

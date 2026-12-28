@@ -115,7 +115,8 @@ EXECUTION & DATA
 SCHEDULE (macOS launchd)
 - Weekdays 09:10 IST: start a day loop under `caffeinate -i`; skip NSE holidays from a JSON file;
   scan every 5 minutes 09:15-15:30; allow new entries only 09:20-15:15; exits all session.
-  Between scans, check the prices of held stocks every 10 seconds and sell at the profit target.
+  Between scans, and while the daily price history downloads, check the prices of held stocks every 10 seconds
+  and sell at the profit target. Start that download before the open; retry timeouts and save progress.
 - After the last trading session of each week, write a weekly HTML + JSON report.
 - Always-on dashboard service bound to 127.0.0.1 only, plus a small .app that opens it.
 

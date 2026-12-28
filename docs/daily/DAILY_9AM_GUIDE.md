@@ -31,7 +31,7 @@ The only thing it needs is **your computer switched on and awake** between 09:15
 
 Real-money trading **is automatic**, but Zerodha requires **you** to log in **once every market day**. Your Kite login expires every morning at about 6 AM, and only you can log in again, with your password and TOTP.
 
-**It takes about 2 minutes. Do it any time between 06:00 and 09:15.**
+**It takes about 2 minutes. Do it any time between 06:00 and 09:15.** Before 09:10 is best: the algo then uses the last minutes before the open to download prices.
 
 ### ☐ 1. Wake up the computer
 

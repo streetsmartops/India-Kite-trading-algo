@@ -18,6 +18,17 @@ Versions follow **MAJOR.MINOR.PATCH** ([Semantic Versioning](https://semver.org)
 
 ---
 
+## [1.21.1] - 2026-12-28
+### Fixed
+- **Held stocks are now checked while the day's price history downloads.** The first scan of the day downloads about 750 stocks from Kite, which takes several minutes. Until it finished, no profit target was checked. Now holdings are checked every 10 seconds during it.
+- **A slow answer from Kite no longer throws the download away.** Each request is tried up to 4 times, and progress is saved every 25 stocks, so the next scan asks only for what's missing. Two scans at once share the work.
+### Changed
+- **The download starts before the market opens** if you have logged in to Kite by then: from 09:10, when the engine starts. A login between 09:10 and 09:15 is noticed within about 20 seconds. The market open is never delayed; the first scan downloads whatever is left.
+### Added
+- 18 tests on a simulated slow Kite (150 in all).
+### Unchanged
+- What is bought and sold, and at which price. Only targets are checked during the download, as between scans.
+
 ## [1.21.0] - 2026-12-23
 ### Added
 - **Training Model tab: pretend account.** ₹50,000 that follows the model's picks, with its holdings, sales and next purchases. A table compares it with this app and the paper trial from the same starting day, leaving out capital added or withdrawn. Needs signal model v0.3.0; no real orders.

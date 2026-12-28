@@ -103,6 +103,7 @@ The engine starts by itself at 09:10 on weekdays. Open the dashboard whenever yo
 | Time (IST) | Action |
 |---|---|
 | 09:10 | launchd starts the engine. It exits right away on weekends and holidays |
+| 09:10–09:15 | If you are logged in to Kite: download the day's price history (about 5 minutes), so the first scan is quick. Anything left is downloaded by the first scan |
 | 09:15–15:30 | Every 5 min, and every 10 seconds in between when logged in to Kite: check every held position against its profit target (large +4.98%, mid +9.98%, small +19.98% over the buy price) and **sell** any that reached it |
 | 10:45, 12:15, 13:45, 15:15 | **Sell** any held stock that is at or above its 52-week high at that moment. Checked only every 90 minutes so a breakout has time to run; change the interval or switch it off in Settings |
 | 09:20–15:15 | Every 5 min: scan the universe for crossovers, verify them, and **buy** into free slots (max 10 orders/day) |
@@ -443,6 +444,7 @@ PY login-url             # print Kite login URL
 | Dashboard won't open | Mac: `launchctl kickstart -k gui/$(id -u)/com.kitesmaalgo.india.dashboard`. Linux: `systemctl --user restart kitesmaalgo-india-dashboard`. Windows: `Stop-ScheduledTask 'KiteSmaAlgoIndia Dashboard'; Start-ScheduledTask 'KiteSmaAlgoIndia Dashboard'`. Then check `logs/dashboard.err.log` |
 | No scans today | Is it a holiday in `data/holidays.json`? Was the Mac asleep or off at 09:10? See `logs/engine.log`. Start by hand: Mac `launchctl kickstart gui/$(id -u)/com.kitesmaalgo.india.engine`, Linux `systemctl --user start kitesmaalgo-india-engine`, Windows `Start-ScheduledTask 'KiteSmaAlgoIndia Engine'` |
 | Windows: `running scripts is disabled` | Start the installer with `powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1`. More Windows fixes: [Windows guide → Troubleshooting](../windows/WINDOWS_GUIDE.md#8-troubleshooting) |
+| First scan of the day takes minutes | Normal: it is downloading price history. Log in to Kite before 09:10 to have most of it ready by the open. Your holdings are checked every 10 seconds meanwhile |
 | `env_file` ❌ / `api_key_secret` ❌ | See [Kite setup → Troubleshooting](../kite-setup/KITE_CONNECT_SETUP.md#part-9-troubleshooting). On Windows the file is often saved as `.env.txt` |
 | Linux: services stop when I log out | Lingering is off. Run `sudo loginctl enable-linger $USER` |
 | "Kite not logged in today" | Click **Log in to Kite**. Tokens expire ~6 AM daily |
