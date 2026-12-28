@@ -23,9 +23,9 @@ def _try(f, unlock=False):
 
 
 @contextmanager
-def order_lock(wait=240):
+def order_lock(wait=240, name="order.lock"):
     """Waits for the order in progress (a live order takes up to about 75 seconds)."""
-    with open(config.DATA / "order.lock", "a+") as f:
+    with open(config.DATA / name, "a+") as f:
         end = time.monotonic() + wait
         while True:
             try:

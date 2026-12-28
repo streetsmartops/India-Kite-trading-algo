@@ -132,6 +132,6 @@ class Interval(unittest.TestCase):
         self.assertEqual([watch.watch_seconds({"execution": e}) for e in ({}, {"watch_seconds": 0}, {"watch_seconds": 1})], [10, 0, 3])
 
 
-del Base, WatchBase
+del Base
 if __name__ == "__main__":
     unittest.main()
